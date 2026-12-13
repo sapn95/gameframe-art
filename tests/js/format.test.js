@@ -21,11 +21,11 @@ const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 function frames(piece) {
   const colours = piece.colors.map((h) => parseInt(h, 16));
   return piece.frames.map((s) =>
-    Array.from({ length: 256 }, (_, i) =>
-      piece.width === 1
-        ? colours[ALPHABET.indexOf(s[i])]
-        : colours[ALPHABET.indexOf(s[2 * i]) * 64 + ALPHABET.indexOf(s[2 * i + 1])],
-    ),
+    Array.from({ length: 256 }, (_, i) => {
+      let k = 0;
+      for (let d = 0; d < piece.width; d++) k = k * 64 + ALPHABET.indexOf(s[i * piece.width + d]);
+      return colours[k];
+    }),
   );
 }
 const BY_NAME = Object.fromEntries(DATA.pieces.map((p) => [p.name, p]));
@@ -91,6 +91,13 @@ test("chat answers: fences, labels, prose, comments and spaced pixels", () => {
   assert.equal(piece.frames.length, 2);
   assert.equal(piece.frames[0][16], PALETTE.R);
   assert.equal(piece.frames[1][31], 0x112233);
+});
+
+test("a full row that reads like a label stays a row", () => {
+  const rows = ["f111111111111111", ...Array(15).fill("................")];
+  const piece = PF.parse("colors: f=#ff0000 1=#00ff00\n" + rows.join("\n"), PALETTE);
+  assert.equal(piece.frames.length, 1);
+  assert.equal(piece.frames[0][0], 0xff0000);
 });
 
 test("errors name their line", () => {

@@ -27,11 +27,13 @@ def build(art: Path, check: bool = False) -> list[str]:
     files that are out of date.
     """
     changes = []
-    seen = set()
-    for piece in all_pieces():
+    pieces = all_pieces()
+    seen: set[str] = set()
+    for piece in pieces:  # all of them before anything is written
         if piece.folder in seen:
-            raise ValueError(f"two pieces share the folder name {piece.folder!r}")
+            raise ValueError(f"two pieces share the folder name {piece.folder!r}; rename one")
         seen.add(piece.folder)
+    for piece in pieces:
         folder = art / piece.folder
         wanted = files_of(piece)
         present = {p.name for p in folder.iterdir()} if folder.is_dir() else set()

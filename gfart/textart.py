@@ -116,7 +116,7 @@ class _Reader:
 
     def line(self, n: int, raw: str) -> None:
         line = raw.strip()
-        if not line or line.startswith("```") or _LABEL.match(line):
+        if not line or line.startswith("```") or (len(line) != SIZE and _LABEL.match(line)):
             self.end_block()
             return
         if line.startswith("#"):

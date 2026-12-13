@@ -17,7 +17,7 @@
 
 <main class="layout">
   <section class="stage" aria-label="LED panel">
-    <canvas id="panel" width="512" height="512" aria-label="The 16 by 16 LED panel"></canvas>
+    <canvas id="panel" width="512" height="512" tabindex="0" aria-label="The 16 by 16 LED panel. To draw with the keyboard, move with the arrow keys and press Enter."></canvas>
     <div class="transport">
       <button id="prev" type="button" title="Previous frame (←)" aria-label="Previous frame">&#9664;</button>
       <button id="play" type="button" class="play" title="Play or pause (space)" aria-label="Play">&#9654;</button>
@@ -88,7 +88,7 @@
         <button type="button" id="redo" title="Ctrl+Shift+Z">Redo</button>
         <button type="button" id="restart">Start a new piece</button>
       </div>
-      <p class="hint">Click or drag on the panel to draw. Keys: P pen, E eraser, F fill, I pick, N new frame, D copy frame, O onion skin, ← → frames, space play, Ctrl+Z undo.</p>
+      <p class="hint">Click or drag on the panel to draw, or focus it and use the arrow keys and Enter. Keys: P pen, E eraser, F fill, I pick, N new frame, D copy frame, O onion skin, ← → frames, space play, Ctrl+Z undo.</p>
     </div>
 
     <div class="tab" id="tab-ai" role="tabpanel" aria-labelledby="t-ai" hidden>

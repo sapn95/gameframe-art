@@ -29,12 +29,15 @@
     const frames = p.frames.map((s) => {
       const f = new Array(PIXELS);
       for (let i = 0; i < PIXELS; i++) {
-        const k = p.width === 1 ? CODE[s[i]] : CODE[s[2 * i]] * ALPHABET.length + CODE[s[2 * i + 1]];
+        let k = 0;
+        for (let d = 0; d < p.width; d++) k = k * ALPHABET.length + CODE[s[i * p.width + d]];
         f[i] = colours[k];
       }
       return f;
     });
-    return { name: p.name, title: p.title, theme: p.theme, hold: p.hold, loop: p.loop, finish: p.finish, frames };
+    const piece = { name: p.name, title: p.title, theme: p.theme, hold: p.hold, loop: p.loop, finish: p.finish, frames };
+    if (p.raw) piece.raw = p.raw;
+    return piece;
   }
   const LIBRARY = DATA.pieces.map(decode);
   const TAKEN = new Set(LIBRARY.map((p) => p.name));
@@ -71,13 +74,20 @@
   function edited() {
     dirty = true;
     source = null;
+    unlink();
     save();
     render();
+  }
+  // Once edited, the drawing is no longer the gallery piece in the URL; a
+  // reload must bring back the drawing, not the original.
+  function unlink() {
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   }
   // A cheaper edited() for the middle of a stroke: the panel and one thumbnail.
   function touched() {
     dirty = true;
     source = null;
+    unlink();
     save();
     drawPanel();
     const button = $("strip").children[current];
@@ -110,6 +120,8 @@
 
   function load(piece, from) {
     stop();
+    stroke = null;
+    clearTimeout(saveTimer); // a pending save belongs to the drawing being replaced
     work.name = piece.name || "";
     work.title = piece.title || "";
     work.hold = piece.hold || (piece.frames.length > 1 ? 100 : 120);
@@ -126,7 +138,15 @@
   }
 
   function confirmReplace() {
-    return !dirty || window.confirm("Replace your drawing? It is not saved anywhere else. (Undo cannot bring it back.)");
+    if (!dirty) return true;
+    if (!window.confirm("Replace your drawing? It is not saved anywhere else. (Undo cannot bring it back.)")) return false;
+    clearTimeout(saveTimer);
+    try {
+      localStorage.removeItem(STORE);
+    } catch {
+      /* nothing was kept */
+    }
+    return true;
   }
 
   // ---- the LED panel ------------------------------------------------------
@@ -277,7 +297,7 @@
       edited();
       return;
     }
-    stroke = { last: at, value: erase ? 0 : colour };
+    stroke = { last: at, value: erase ? 0 : colour, frame };
     frame[at[1] * SIZE + at[0]] = stroke.value;
     panel.setPointerCapture(e.pointerId);
     edited();
@@ -286,8 +306,9 @@
     const at = cellAt(e);
     const moved = String(at) !== String(hover);
     hover = at;
+    if (stroke && stroke.frame !== work.frames[current]) stroke = null; // the frame changed under the pointer
     if (stroke && at) {
-      const frame = work.frames[current];
+      const frame = stroke.frame;
       line(stroke.last, at, (x, y) => {
         frame[y * SIZE + x] = stroke.value;
       });
@@ -308,6 +329,42 @@
     drawPanel();
   });
 
+  // Keyboard drawing: with the panel focused, arrows move a cursor and Enter
+  // or Space applies the current tool there.
+  panel.addEventListener("keydown", (e) => {
+    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (moves[e.key]) {
+      const [dx, dy] = moves[e.key];
+      const [x, y] = hover || [7, 7];
+      hover = [Math.min(SIZE - 1, Math.max(0, x + dx)), Math.min(SIZE - 1, Math.max(0, y + dy))];
+      if (playing) stop();
+      drawPanel();
+    } else if ((e.key === "Enter" || e.key === " ") && hover) {
+      if (playing) stop();
+      if (activeTab !== "draw") showTab("draw");
+      const frame = work.frames[current];
+      const [x, y] = hover;
+      if (tool === "pick") {
+        setColour(frame[y * SIZE + x]);
+        setTool("pen");
+      } else {
+        remember();
+        if (tool === "fill") fill(frame, x, y, colour);
+        else frame[y * SIZE + x] = tool === "eraser" ? 0 : colour;
+        edited();
+      }
+    } else {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  panel.addEventListener("focus", () => {
+    hover = hover || [7, 7];
+    drawPanel();
+  });
+
   function setTool(name) {
     tool = name;
     document.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === name)));
@@ -323,6 +380,7 @@
 
   function change(fn) {
     if (playing) stop();
+    stroke = null;
     remember();
     fn();
     edited();
@@ -367,6 +425,7 @@
   }
   function go(step) {
     if (playing) stop();
+    stroke = null;
     current = (current + step + work.frames.length) % work.frames.length;
     render(true);
   }
@@ -561,9 +620,19 @@
     }
   }
 
+  // The card files of a piece: as drawn, or for a gallery piece larger than
+  // the panel (one that pans) the original files, which the panel only crops.
+  function filesFor(piece, name) {
+    if (!piece.raw) return PF.cardFiles(piece, name);
+    return Object.entries(piece.raw).map(([file, b64]) => ({
+      name: `${name}/${file}`,
+      data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)),
+    }));
+  }
+
   function downloadSet() {
     const pieces = chosenPieces();
-    const files = pieces.flatMap((p) => PF.cardFiles(p, p.name));
+    const files = pieces.flatMap((p) => filesFor(p, p.name));
     if (!$("mine-row").hidden && $("mine").checked) files.push(...PF.cardFiles(work, work.name));
     const label = [...chosen].join("-") || work.name;
     download(`gameframe-art-${label}.zip`, PF.zip(files), "application/zip");
@@ -647,9 +716,10 @@
     $("prev").addEventListener("click", () => go(-1));
     $("next").addEventListener("click", () => go(1));
     $("hold").addEventListener("change", () => {
-      const v = Math.max(20, Math.min(60000, Number($("hold").value) || 100));
+      const v = Math.max(20, Math.min(60000, Math.round(Number($("hold").value)) || 100));
       remember();
       work.hold = v;
+      $("hold").value = v;
       edited();
     });
     $("brightness").addEventListener("input", () => {
@@ -731,7 +801,7 @@
     }
     $("dl-zip").addEventListener("click", () => {
       if (!needName()) return;
-      download(`${work.name}.zip`, PF.zip(PF.cardFiles(work, work.name)), "application/zip");
+      download(`${work.name}.zip`, PF.zip(filesFor(source || work, work.name)), "application/zip");
       flash(`Downloaded ${work.name}.zip: unzip it and copy the folder onto the card.`);
     });
     $("dl-txt").addEventListener("click", () => {
