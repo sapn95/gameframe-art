@@ -13,6 +13,7 @@
   const SIZE = PF.SIZE;
   const PIXELS = SIZE * SIZE;
   const STORE = "gameframe-art:work";
+  const SET_STORE = "gameframe-art:collections";
   const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   const CODE = Object.fromEntries([...ALPHABET].map((c, i) => [c, i]));
   const PALETTE = Object.fromEntries(DATA.palette.map((p) => [p.char, parseInt(p.hex, 16)]));
@@ -423,6 +424,7 @@
     if (document.activeElement !== $("title")) $("title").value = work.title;
     const errors = nameErrors();
     list($("name-errors"), errors.length ? errors : ["Good name."], errors.length ? "" : "ok");
+    renderSet();
     list($("warnings"), warnings());
     renderStrip();
     return undefined;
@@ -505,6 +507,67 @@
       t.next = now + Math.max(40, t.piece.hold || 100);
     }
     requestAnimationFrame(animateTiles);
+  }
+
+  // ---- collections: choosing what goes on a card ----------------------------
+
+  const chosen = new Set();
+
+  function chosenPieces() {
+    const names = new Set();
+    for (const c of DATA.collections) if (chosen.has(c.name)) c.pieces.forEach((p) => names.add(p));
+    return LIBRARY.filter((p) => names.has(p.name));
+  }
+
+  function renderSet() {
+    const pieces = chosenPieces();
+    const ownOk = !nameErrors().length && !TAKEN.has(work.name);
+    $("mine-row").hidden = !ownOk;
+    $("mine-name").textContent = work.name;
+    const own = ownOk && $("mine").checked ? 1 : 0;
+    const count = pieces.length + own;
+    $("dl-set").disabled = count === 0;
+    $("dl-set").textContent = count ? `Download ${count} piece${count === 1 ? "" : "s"} for the SD card` : "Download for the SD card";
+    const names = [...chosen];
+    $("set-cmd").textContent = "uv run gfart sync /Volumes/GAMEFRAME" + (names.length ? " --only " + names.join(",") : "");
+    const inSet = new Set(pieces.map((p) => p.name));
+    document.querySelectorAll(".tile").forEach((t) => t.classList.toggle("out", chosen.size > 0 && !inSet.has(t.dataset.name)));
+    try {
+      localStorage.setItem(SET_STORE, JSON.stringify(names));
+    } catch {
+      /* the choice just is not kept */
+    }
+  }
+
+  function renderCollections() {
+    const root = $("collections");
+    for (const c of DATA.collections) {
+      const label = document.createElement("label");
+      if (!c.theme) label.className = "set";
+      label.title = c.pieces.join(", ");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = c.name;
+      box.checked = chosen.has(c.name);
+      box.addEventListener("change", () => {
+        if (box.checked) chosen.add(c.name);
+        else chosen.delete(c.name);
+        renderSet();
+      });
+      const count = document.createElement("small");
+      count.textContent = c.pieces.length;
+      label.append(box, document.createTextNode(c.title + " "), count);
+      root.append(label);
+    }
+  }
+
+  function downloadSet() {
+    const pieces = chosenPieces();
+    const files = pieces.flatMap((p) => PF.cardFiles(p, p.name));
+    if (!$("mine-row").hidden && $("mine").checked) files.push(...PF.cardFiles(work, work.name));
+    const label = [...chosen].join("-") || work.name;
+    download(`gameframe-art-${label}.zip`, PF.zip(files), "application/zip");
+    flash(`Downloaded ${files.filter((f) => f.name.endsWith("/0.bmp")).length} folders: unzip and copy them onto the card.`);
   }
 
   // ---- tabs ---------------------------------------------------------------
@@ -639,6 +702,13 @@
       copy(DATA.prompt.trimEnd() + "\n\nIdea: " + idea + "\n", "Prompt copied. Paste it into your AI chat, then paste the answer in step 2.");
     });
     $("load-text").addEventListener("click", loadText);
+    $("dl-set").addEventListener("click", downloadSet);
+    $("mine").addEventListener("change", renderSet);
+    $("clear-set").addEventListener("click", () => {
+      chosen.clear();
+      document.querySelectorAll("#collections input").forEach((b) => (b.checked = false));
+      renderSet();
+    });
     $("copy-text").addEventListener("click", () => {
       const text = pieceText();
       if (text !== null) copy(text, "Copied the piece as text.");
@@ -716,7 +786,15 @@
   }
 
   function start() {
+    try {
+      JSON.parse(localStorage.getItem(SET_STORE) || "[]").forEach((n) => {
+        if (DATA.collections.some((c) => c.name === n)) chosen.add(n);
+      });
+    } catch {
+      /* nothing chosen yet */
+    }
     wire();
+    renderCollections();
     renderGallery();
     setTool("pen");
     setColour(PALETTE.R);

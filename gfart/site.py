@@ -79,8 +79,14 @@ def data(art: Path) -> dict[str, object]:
         )
     # By theme, and within a theme in the order the theme module lists them.
     pieces.sort(key=lambda p: (order.get(str(p["theme"]), len(order)), position.get(str(p["name"]), len(position))))
+    from . import collections
+
     return {
         "repository": REPOSITORY,
+        "collections": [
+            {"name": c.name, "title": c.title, "pieces": c.pieces, "theme": c.theme}
+            for c in collections.load(art).values()
+        ],
         "palette": [{"char": c, "hex": f"{r:02x}{g:02x}{b:02x}", "name": NAMES[c]} for c, (r, g, b) in PALETTE.items()],
         "themes": THEMES,
         "stock": sorted(layout.STOCK_FOLDERS),
