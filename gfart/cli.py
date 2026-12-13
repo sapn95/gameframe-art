@@ -98,15 +98,17 @@ def cmd_preview(args: argparse.Namespace) -> int:
         if not any(folder.glob("*.bmp")):
             continue
         frames = [bmp.top_left(p.read_bytes()) for p in sorted(folder.glob("*.bmp"), key=lambda p: int(p.stem))]
-        hold = None
-        ini = folder / "config.ini"
-        if ini.exists():
-            for line in ini.read_text().splitlines():
-                key, _, value = line.partition("=")
-                if key.strip().lower() == "hold":
-                    hold = int(value)
-        preview.gif(frames, hold, args.out / f"{folder.name}.gif")
+        hold = layout.animation(folder).get("hold")
+        preview.gif(frames, int(hold) if hold is not None else None, args.out / f"{folder.name}.gif")
         print(f"wrote {args.out / folder.name}.gif")
+    return 0
+
+
+def cmd_site(args: argparse.Namespace) -> int:
+    from . import site
+
+    out = site.write(args.art, args.out)
+    print(f"wrote {out}; open it in a browser")
     return 0
 
 
@@ -145,6 +147,10 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--hold", type=int, help="milliseconds per frame (default: from the GIF)")
     s.add_argument("--overwrite", action="store_true")
     s.set_defaults(func=cmd_import)
+
+    s = sub.add_parser("site", help="build the simulator, one HTML page with every piece in it")
+    s.add_argument("--out", type=Path, default=REPO / "_site")
+    s.set_defaults(func=cmd_site)
 
     s = sub.add_parser("preview", help="write an animated GIF per folder (needs Pillow)")
     s.add_argument("--out", type=Path, default=REPO / "docs" / "preview")

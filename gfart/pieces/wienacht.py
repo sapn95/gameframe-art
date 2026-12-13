@@ -173,4 +173,102 @@ def gluehwy() -> Piece:
     return Piece("gluehwy", "Mulled wine", [mulled(t) for t in range(4)], hold=250)
 
 
-PIECES = [baum, cherze, schnee, gluehwy]
+POT = """
+    ................
+    ................
+    ................
+    ................
+    ................
+    ................
+    ....RRRRRRRR....
+    ...RYYYYYYYYR...
+    MMRRYYYYYYYYRR..
+    MMRRRRRRRRRRRR..
+    ..RRFRRRRFRRRr..
+    ...RRRRFRRRRr...
+    ....rrrrrrrr....
+    ...g........g...
+    ...g........g...
+    ......GGG.......
+"""
+
+FORK = [(16 - i, i - 2) for i in range(10)]  # handle off screen, tip last
+# How far the tip has come along FORK, and whether the bread is coated yet.
+DIP = [(d, False) for d in range(10)] + [(9, False)] + [(d, True) for d in range(9, -1, -1)]
+BUBBLES = [(5, 7), (8, 8), (10, 7), (6, 8), (9, 7)]
+
+
+def fondue_frame(t: int) -> Frame:
+    f = Frame.from_art(POT)
+    depth, coated = DIP[t]
+    for x, y in FORK[:depth]:
+        f.set(x, y, "G")
+    tx, ty = FORK[depth]
+    if depth > 0 and ty <= 5:  # in the pot, the bread is under the cheese
+        bread = "Y" if coated else "Z"
+        f.fill_rect(tx - 1, ty, 2, 2, bread)
+        f.set(tx - 1, ty + 1, "A" if coated else "M")
+        if coated and ty >= 2:  # a thread of cheese, until it snaps
+            for y in range(ty + 2, 7):
+                f.set(tx - 1 - (y - ty - 2) // 2, y, "Y")
+    for i, (x, y) in enumerate(BUBBLES):
+        if (t + i * 3) % 5 == 0:
+            f.set(x, y, "F")
+        elif (t + i * 3) % 5 == 1:
+            f.set(x, y, "A")
+    flame = ("Y", "O", "Y", "O")[t % 4]
+    f.set(7, 14, flame)
+    f.set(8, 14, "O" if flame == "Y" else "Y")
+    f.set(7 + t % 2, 13, "O")
+    return f
+
+
+def fondue() -> Piece:
+    return Piece("fondue", "Cheese fondue", [fondue_frame(t) for t in range(len(DIP))], hold=170)
+
+
+SNOWMAN = """
+    ................
+    ......GGG.......
+    ......GGG.......
+    .....RRRRR......
+    ......SSS.......
+    .....SKSKS......
+    .....SSOOO......
+    ......SSS.......
+    .....RRRRRR.....
+    ....SSSKSSSS....
+    ....SSSSSSSS....
+    ...SSSSKSSSSS...
+    ...SSSSSSSSSS...
+    ...SSSSKSSSSS...
+    ....SSSSSSSS....
+    SSSSSSSSSSSSSSSS
+"""
+
+
+def snowman(t: int) -> Frame:
+    base = Frame.from_art(SNOWMAN.replace(".", "b"))
+    f = base.copy()
+    sky = PALETTE["b"]
+    for x, y in flakes(t, 9, seed=3):
+        if f.get(x, y) == sky:
+            f.set(x, y, "w")
+    f.set(10, 9, "R")  # the scarf's loose end
+    f.set(10, 10, "R" if t % 4 < 2 else "r")
+    # Left arm still, right arm waving.
+    for x, y in ((3, 9), (2, 8), (1, 7)):
+        f.set(x, y, "M")
+    f.set(1, 6, "m")
+    up = t % 4 < 2
+    arm = ((12, 9), (13, 8), (14, 7), (14, 6)) if up else ((12, 9), (13, 9), (14, 8), (15, 8))
+    for x, y in arm:
+        f.set(x, y, "M")
+    return f
+
+
+def schneema() -> Piece:
+    return Piece("schneema", "Snowman", [snowman(t) for t in range(16)], hold=200)
+
+
+PIECES = [baum, cherze, schnee, gluehwy, fondue, schneema]

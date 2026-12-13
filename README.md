@@ -1,27 +1,36 @@
 # gameframe-art
 
 Pixel art for the [LEDSEQ Game Frame](https://ledseq.com), the 16×16 LED
-panel that plays BMP files from an SD card. The set has Swiss trains, wine,
-beer and some Christmas. `gfart` comes with it: it puts the art on a card and
-keeps the card in step with this repository. Anyone can add a picture, and
-everyone gets it with their next sync.
+panel that plays BMP files from an SD card. The set has Swiss trains, the Alps,
+wine, beer, Christmas and New Year. `gfart` comes with it: it puts the art on a
+card and keeps the card in step with this repository. Anyone can add a picture,
+and everyone gets it with their next sync.
+
+**[Open the simulator](https://sapn95.github.io/gameframe-art/)** to watch
+every piece on a simulated panel, draw your own or have an AI draw one, and
+download it for your card. It runs in the browser and sends nothing anywhere.
 
 ## The art
 
-| Railway | | | | |
-| --- | --- | --- | --- | --- |
-| ![zug](docs/preview/zug.gif) | ![wiezug](docs/preview/wiezug.gif) | ![signal](docs/preview/signal.gif) | ![viadukt](docs/preview/viadukt.gif) | ![zugfront](docs/preview/zugfront.gif) |
-| `zug` through the Alps | `wiezug` at night in the snow | `signal` stop, clear, slow | `viadukt` over a stone viaduct | `zugfront` coming at you |
+| Railway | | | | | |
+| --- | --- | --- | --- | --- | --- |
+| ![zug](docs/preview/zug.gif) | ![wiezug](docs/preview/wiezug.gif) | ![signal](docs/preview/signal.gif) | ![viadukt](docs/preview/viadukt.gif) | ![zugfront](docs/preview/zugfront.gif) | ![gondle](docs/preview/gondle.gif) |
+| `zug` through the Alps | `wiezug` at night in the snow | `signal` stop, clear, slow | `viadukt` over a stone viaduct | `zugfront` coming at you | `gondle` a cable car |
+
+| Alps | | New Year | More |
+| --- | --- | --- | --- |
+| ![chue](docs/preview/chue.gif) | ![alpeglue](docs/preview/alpeglue.gif) | ![fuerwerk](docs/preview/fuerwerk.gif) | ![kafi](docs/preview/kafi.gif) |
+| `chue` a cow and her bell | `alpeglue` a day and a night on the peak | `fuerwerk` fireworks over the town | `kafi` coffee, written as text |
 
 | Wine | | | Beer | | |
 | --- | --- | --- | --- | --- | --- |
 | ![wyglas](docs/preview/wyglas.gif) | ![truube](docs/preview/truube.gif) | ![wyprost](docs/preview/wyprost.gif) | ![bier](docs/preview/bier.gif) | ![prost](docs/preview/prost.gif) | ![flasche](docs/preview/flasche.gif) |
 | `wyglas` a glass poured | `truube` grapes | `wyprost` a toast | `bier` bubbles | `prost` cheers | `flasche` a bottle pops |
 
-| Christmas | | | |
-| --- | --- | --- | --- |
-| ![baum](docs/preview/baum.gif) | ![cherze](docs/preview/cherze.gif) | ![schnee](docs/preview/schnee.gif) | ![gluehwy](docs/preview/gluehwy.gif) |
-| `baum` fairy lights | `cherze` Advent candles, one by one | `schnee` snowy night | `gluehwy` mulled wine |
+| Christmas | | | | | |
+| --- | --- | --- | --- | --- | --- |
+| ![baum](docs/preview/baum.gif) | ![cherze](docs/preview/cherze.gif) | ![schnee](docs/preview/schnee.gif) | ![gluehwy](docs/preview/gluehwy.gif) | ![fondue](docs/preview/fondue.gif) | ![schneema](docs/preview/schneema.gif) |
+| `baum` fairy lights | `cherze` Advent candles, one by one | `schnee` snowy night | `gluehwy` mulled wine | `fondue` bread in, cheese out | `schneema` a snowman waves |
 
 The folder names are Bernese German, and they are also the folder names on the
 card.
@@ -87,7 +96,37 @@ What a sync does:
 
 ## Add your own
 
-Pull requests with new art are welcome. There are three ways in.
+New art is welcome, and you do not need git or Python for it.
+
+**In the simulator.** [The simulator](https://sapn95.github.io/gameframe-art/)
+has a pixel editor with frames, onion skin and undo. Start from scratch or from
+any piece in the gallery. "Download for the SD card" gives you a zip with the
+folder for your card. "Add it to gameframe-art" copies the piece as text and
+opens a GitHub form to send it in.
+
+**With an AI.** Any AI chat can draw a piece. The simulator's "Ask an AI" tab
+copies a prompt with your idea, and plays whatever comes back. The prompt is
+also in [docs/ai-prompt.md](docs/ai-prompt.md), for use without the simulator.
+
+**As text.** A piece is a plain text file: a few settings, then each frame as
+16 rows of 16 characters, one character per LED. `.` is off, and every other
+character is a colour from the palette. [pieces/kafi.txt](pieces/kafi.txt) is
+an example:
+
+```text
+title: Coffee
+hold: 260
+loop: true
+colors: 1=#c08040
+
+.....G...G..G...
+......G..G......
+(16 rows per frame, a blank line between frames)
+```
+
+Save it as `pieces/<name>.txt`, then `uv run gfart build` turns it into
+`art/<name>/`. `colors` adds colours that are not in the palette, and
+`theme: alp` (or another theme) files it under that heading.
 
 **Draw it in a pixel editor.** Aseprite, Piskel and LibreSprite all work. Draw
 at 16×16, or at an exact multiple such as 160×160, and export a PNG or an
@@ -107,9 +146,10 @@ its first frame; `--hold 120` sets another.
 `art/`. Add a `credits.txt` if you want your name on it, or a licence other
 than CC BY 4.0.
 
-**Write it as code.** The pieces above are drawn as text in
-`gfart/pieces/*.py`, one character per pixel, and `uv run gfart build` turns
-them into `art/`. CI fails if `art/` and the code disagree.
+**Write it as code.** Most pieces above are drawn in `gfart/pieces/*.py`,
+where a little code moves the trains and the snow. `uv run gfart build` turns
+them into `art/` together with `pieces/*.txt`. CI fails if `art/` and the
+sources disagree.
 
 ### The firmware's rules
 
@@ -169,9 +209,12 @@ uv run ruff check .
 uv run ruff format --check .
 uv run gfart check           # every folder in art/, and the generator in step
 uv run gfart preview         # after changing art
+uv run gfart site            # the simulator, in _site/index.html
+node --test tests/js/*.test.js   # the simulator's parser against Python's
 ```
 
-CI runs the same commands.
+CI runs the same commands. Every push to `main` publishes the simulator to
+GitHub Pages.
 
 ## Licence and credits
 

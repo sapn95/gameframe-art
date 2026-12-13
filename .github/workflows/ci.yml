@@ -73,6 +73,23 @@ jobs:
       - name: pytest with coverage (floor in pyproject.toml)
         run: uv run --locked --python "${{ matrix.python }}" pytest
 
+  simulator:
+    name: simulator (page builds, JS agrees with Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - name: gfart site
+        run: uv run --no-project --python "${PYTHON_VERSION}" python -m gfart site --out _site
+      - name: node tests
+        run: node --test tests/js/*.test.js
+
   workflows:
     name: lint workflows
     runs-on: ubuntu-latest

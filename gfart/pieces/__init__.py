@@ -1,15 +1,33 @@
 """Every generated piece, by theme.
 
 A piece is one folder on the card: its frames, and the playback settings that
-go into its config.ini. To add a generated piece, write a function returning a
-Piece in one of the theme modules and list it in that module's PIECES.
+go into its config.ini. There are two kinds of source:
+
+- Code: a function returning a Piece in one of the theme modules here, listed
+  in that module's PIECES. Good for motion that follows a rule.
+- Text: pieces/<name>.txt at the top of the repository, in the format of
+  gfart.textart. That is what the simulator and the AI prompt produce.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from ..canvas import Frame
+
+TEXT_PIECES = Path(__file__).resolve().parents[2] / "pieces"
+
+# Theme slugs and the headings they get in the README and the simulator.
+THEMES = {
+    "bahn": "Railway",
+    "alp": "Alps",
+    "wy": "Wine",
+    "bier": "Beer",
+    "wienacht": "Christmas",
+    "silvester": "New Year",
+    "more": "More",
+}
 
 
 @dataclass
@@ -28,7 +46,7 @@ class Piece:
         if len(self.frames) == 1:
             return None
         lines = [
-            "# Generated; edit gfart/pieces, not this file.",
+            "# Made with gameframe-art",
             "[animation]",
             f"hold = {self.hold}",
             f"loop = {'true' if self.loop else 'false'}",
@@ -37,14 +55,33 @@ class Piece:
         return "\n".join(lines) + "\n"
 
 
-def all_pieces() -> list[Piece]:
-    from . import bahn, bier, wienacht, wy
+def text_pieces(folder: Path = TEXT_PIECES) -> list[Piece]:
+    from .. import textart
+
+    pieces = []
+    for path in sorted(folder.glob("*.txt")) if folder.is_dir() else []:
+        try:
+            parsed = textart.parse(path.read_text(encoding="utf-8"))
+        except textart.TextArtError as exc:
+            raise ValueError(f"{path.name}: {exc}") from None
+        if parsed.name and parsed.name != path.stem:
+            raise ValueError(f"{path.name}: name says {parsed.name!r}; rename the file or the name")
+        theme = parsed.theme if parsed.theme in THEMES else "more"
+        hold = None if len(parsed.frames) == 1 else (parsed.hold if parsed.hold is not None else 100)
+        pieces.append(
+            Piece(path.stem, parsed.title or path.stem, parsed.frames, hold, parsed.loop, parsed.finish, theme)
+        )
+    return pieces
+
+
+def all_pieces(text: Path = TEXT_PIECES) -> list[Piece]:
+    from . import alp, bahn, bier, silvester, wienacht, wy
 
     pieces: list[Piece] = []
-    for module in (bahn, wy, bier, wienacht):
+    for module in (bahn, alp, wy, bier, wienacht, silvester):
         theme = module.__name__.rsplit(".", 1)[-1]
         for make in module.PIECES:
             piece = make()
             piece.theme = theme
             pieces.append(piece)
-    return pieces
+    return pieces + text_pieces(text)

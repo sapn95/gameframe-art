@@ -1,0 +1,755 @@
+/*
+ * The simulator: the LED panel, the gallery, the editor and the downloads.
+ *
+ * Plain JavaScript without a build step or a library, so the page is one
+ * file that works offline. Frames are arrays of 256 numbers, 0xRRGGBB, row by
+ * row from the top left; 0 is an LED that is off.
+ */
+(function () {
+  "use strict";
+
+  const DATA = JSON.parse(document.getElementById("data").textContent);
+  const PF = window.PieceFormat;
+  const SIZE = PF.SIZE;
+  const PIXELS = SIZE * SIZE;
+  const STORE = "gameframe-art:work";
+  const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const CODE = Object.fromEntries([...ALPHABET].map((c, i) => [c, i]));
+  const PALETTE = Object.fromEntries(DATA.palette.map((p) => [p.char, parseInt(p.hex, 16)]));
+  const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const $ = (id) => document.getElementById(id);
+  const blank = () => new Array(PIXELS).fill(0);
+  const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+  const css = (c) => "#" + c.toString(16).padStart(6, "0");
+
+  function decode(p) {
+    const colours = p.colors.map((h) => parseInt(h, 16));
+    const frames = p.frames.map((s) => {
+      const f = new Array(PIXELS);
+      for (let i = 0; i < PIXELS; i++) {
+        const k = p.width === 1 ? CODE[s[i]] : CODE[s[2 * i]] * ALPHABET.length + CODE[s[2 * i + 1]];
+        f[i] = colours[k];
+      }
+      return f;
+    });
+    return { name: p.name, title: p.title, theme: p.theme, hold: p.hold, loop: p.loop, finish: p.finish, frames };
+  }
+  const LIBRARY = DATA.pieces.map(decode);
+  const TAKEN = new Set(LIBRARY.map((p) => p.name));
+
+  // ---- the piece being shown and edited ----------------------------------
+
+  const work = { name: "", title: "", hold: 120, loop: true, finish: false, frames: [blank()] };
+  let current = 0;
+  let source = null; // the library piece shown, until the first edit
+  let dirty = false;
+  let playing = false;
+  let timer = null;
+  let tool = "pen";
+  let colour = PALETTE.R;
+  let onion = false;
+  let brightness = 1;
+  let hover = null;
+  const undoStack = [];
+  const redoStack = [];
+
+  function snapshot() {
+    return JSON.stringify({ ...work, current });
+  }
+  function restore(text) {
+    const s = JSON.parse(text);
+    Object.assign(work, { name: s.name, title: s.title, hold: s.hold, loop: s.loop, finish: s.finish, frames: s.frames });
+    current = Math.min(s.current, work.frames.length - 1);
+  }
+  function remember() {
+    undoStack.push(snapshot());
+    if (undoStack.length > 200) undoStack.shift();
+    redoStack.length = 0;
+  }
+  function edited() {
+    dirty = true;
+    source = null;
+    save();
+    render();
+  }
+  // A cheaper edited() for the middle of a stroke: the panel and one thumbnail.
+  function touched() {
+    dirty = true;
+    source = null;
+    save();
+    drawPanel();
+    const button = $("strip").children[current];
+    if (button) thumb(button.querySelector("canvas"), work.frames[current]);
+  }
+  function undo() {
+    if (!undoStack.length) return;
+    redoStack.push(snapshot());
+    restore(undoStack.pop());
+    edited();
+  }
+  function redo() {
+    if (!redoStack.length) return;
+    undoStack.push(snapshot());
+    restore(redoStack.pop());
+    edited();
+  }
+
+  let saveTimer = null;
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORE, snapshot());
+      } catch {
+        /* private mode or full: the drawing just is not kept */
+      }
+    }, 300);
+  }
+
+  function load(piece, from) {
+    stop();
+    work.name = piece.name || "";
+    work.title = piece.title || "";
+    work.hold = piece.hold || (piece.frames.length > 1 ? 100 : 120);
+    work.loop = piece.loop !== false;
+    work.finish = !!piece.finish;
+    work.frames = piece.frames.map((f) => f.slice());
+    current = 0;
+    source = from || null;
+    dirty = false;
+    undoStack.length = 0;
+    redoStack.length = 0;
+    render();
+    if (work.frames.length > 1) play();
+  }
+
+  function confirmReplace() {
+    return !dirty || window.confirm("Replace your drawing? It is not saved anywhere else. (Undo cannot bring it back.)");
+  }
+
+  // ---- the LED panel ------------------------------------------------------
+
+  const panel = $("panel");
+  const ctx = panel.getContext("2d");
+
+  function lit(c) {
+    const [r, g, b] = rgb(c);
+    return `rgb(${Math.round(r * brightness)},${Math.round(g * brightness)},${Math.round(b * brightness)})`;
+  }
+
+  function drawPanel() {
+    const cell = panel.width / SIZE;
+    const frame = work.frames[current];
+    const under = onion && !playing && current > 0 ? work.frames[current - 1] : null;
+    ctx.fillStyle = "#0a0a0b";
+    ctx.fillRect(0, 0, panel.width, panel.height);
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        const c = frame[y * SIZE + x];
+        const cx = x * cell + cell / 2;
+        const cy = y * cell + cell / 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, cell * 0.4, 0, Math.PI * 2);
+        if (c) {
+          ctx.shadowColor = lit(c);
+          ctx.shadowBlur = cell * 0.45;
+          ctx.fillStyle = lit(c);
+        } else {
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = under && under[y * SIZE + x] ? css(under[y * SIZE + x]) + "44" : "#1a1b1e";
+        }
+        ctx.fill();
+      }
+    }
+    ctx.shadowBlur = 0;
+    if (hover && !playing) {
+      ctx.strokeStyle = "rgba(255,255,255,.85)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(hover[0] * cell + cell / 2, hover[1] * cell + cell / 2, cell * 0.47, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function thumb(canvas, frame) {
+    const c2 = canvas.getContext("2d");
+    const image = c2.createImageData(SIZE, SIZE);
+    for (let i = 0; i < PIXELS; i++) {
+      const [r, g, b] = rgb(frame[i]);
+      image.data.set([r, g, b, 255], i * 4);
+    }
+    c2.putImageData(image, 0, 0);
+  }
+
+  function tiny() {
+    const canvas = document.createElement("canvas");
+    canvas.width = SIZE;
+    canvas.height = SIZE;
+    return canvas;
+  }
+
+  // ---- playback -----------------------------------------------------------
+
+  function tick() {
+    if (current < work.frames.length - 1) current++;
+    else if (work.loop) current = 0;
+    else return stop();
+    render(true);
+    timer = setTimeout(tick, Math.max(20, work.hold || 100));
+    return undefined;
+  }
+  function play() {
+    if (playing || work.frames.length < 2) return;
+    playing = true;
+    if (!work.loop && current === work.frames.length - 1) current = 0;
+    timer = setTimeout(tick, Math.max(20, work.hold || 100));
+    render(true);
+  }
+  function stop() {
+    playing = false;
+    clearTimeout(timer);
+    render(true);
+  }
+
+  // ---- drawing ------------------------------------------------------------
+
+  function cellAt(event) {
+    const box = panel.getBoundingClientRect();
+    const x = Math.floor(((event.clientX - box.left) / box.width) * SIZE);
+    const y = Math.floor(((event.clientY - box.top) / box.height) * SIZE);
+    return x >= 0 && y >= 0 && x < SIZE && y < SIZE ? [x, y] : null;
+  }
+
+  function fill(frame, x, y, to) {
+    const from = frame[y * SIZE + x];
+    if (from === to) return;
+    const todo = [[x, y]];
+    while (todo.length) {
+      const [px, py] = todo.pop();
+      if (px < 0 || py < 0 || px >= SIZE || py >= SIZE || frame[py * SIZE + px] !== from) continue;
+      frame[py * SIZE + px] = to;
+      todo.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]);
+    }
+  }
+
+  function line(a, b, each) {
+    let [x0, y0] = a;
+    const [x1, y1] = b;
+    const dx = Math.abs(x1 - x0);
+    const dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      each(x0, y0);
+      if (x0 === x1 && y0 === y1) return;
+      const e2 = 2 * err;
+      if (e2 >= dy) {
+        err += dy;
+        x0 += sx;
+      }
+      if (e2 <= dx) {
+        err += dx;
+        y0 += sy;
+      }
+    }
+  }
+
+  let stroke = null;
+  panel.addEventListener("contextmenu", (e) => e.preventDefault());
+  panel.addEventListener("pointerdown", (e) => {
+    const at = cellAt(e);
+    if (!at) return;
+    if (playing) stop();
+    if (activeTab !== "draw") showTab("draw");
+    const erase = e.button === 2 || tool === "eraser";
+    const frame = work.frames[current];
+    if (tool === "pick" && !erase) {
+      setColour(frame[at[1] * SIZE + at[0]]);
+      setTool("pen");
+      return;
+    }
+    remember();
+    if (tool === "fill" && !erase) {
+      fill(frame, at[0], at[1], colour);
+      edited();
+      return;
+    }
+    stroke = { last: at, value: erase ? 0 : colour };
+    frame[at[1] * SIZE + at[0]] = stroke.value;
+    panel.setPointerCapture(e.pointerId);
+    edited();
+  });
+  panel.addEventListener("pointermove", (e) => {
+    const at = cellAt(e);
+    const moved = String(at) !== String(hover);
+    hover = at;
+    if (stroke && at) {
+      const frame = work.frames[current];
+      line(stroke.last, at, (x, y) => {
+        frame[y * SIZE + x] = stroke.value;
+      });
+      stroke.last = at;
+      touched();
+    } else if (moved) {
+      drawPanel();
+    }
+  });
+  const endStroke = () => {
+    if (stroke) render();
+    stroke = null;
+  };
+  panel.addEventListener("pointerup", endStroke);
+  panel.addEventListener("pointercancel", endStroke);
+  panel.addEventListener("pointerleave", () => {
+    hover = null;
+    drawPanel();
+  });
+
+  function setTool(name) {
+    tool = name;
+    document.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === name)));
+  }
+  function setColour(c) {
+    colour = c;
+    $("swatch").style.background = css(c);
+    document.querySelectorAll("#palette button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.c) === c)));
+    if (c) $("custom").value = css(c);
+  }
+
+  // ---- frame operations ---------------------------------------------------
+
+  function change(fn) {
+    if (playing) stop();
+    remember();
+    fn();
+    edited();
+  }
+  const ops = {
+    add: () => change(() => work.frames.splice(++current, 0, blank())),
+    dup: () => change(() => work.frames.splice(current + 1, 0, work.frames[current++].slice())),
+    del: () =>
+      change(() => {
+        if (work.frames.length === 1) work.frames[0] = blank();
+        else work.frames.splice(current, 1);
+        current = Math.min(current, work.frames.length - 1);
+      }),
+    left: () =>
+      change(() => {
+        if (current === 0) return;
+        const f = work.frames.splice(current, 1)[0];
+        work.frames.splice(--current, 0, f);
+      }),
+    right: () =>
+      change(() => {
+        if (current === work.frames.length - 1) return;
+        const f = work.frames.splice(current, 1)[0];
+        work.frames.splice(++current, 0, f);
+      }),
+    mirror: () =>
+      change(() => {
+        const f = work.frames[current];
+        work.frames[current] = f.map((_, i) => f[Math.floor(i / SIZE) * SIZE + (SIZE - 1 - (i % SIZE))]);
+      }),
+    clear: () => change(() => (work.frames[current] = blank())),
+  };
+  function shift(dx, dy) {
+    change(() => {
+      const f = work.frames[current];
+      work.frames[current] = f.map((_, i) => {
+        const x = (i % SIZE) - dx;
+        const y = Math.floor(i / SIZE) - dy;
+        return x >= 0 && y >= 0 && x < SIZE && y < SIZE ? f[y * SIZE + x] : 0;
+      });
+    });
+  }
+  function go(step) {
+    if (playing) stop();
+    current = (current + step + work.frames.length) % work.frames.length;
+    render(true);
+  }
+
+  // ---- checks -------------------------------------------------------------
+
+  function nameErrors() {
+    if (!work.name) return ["Give it a folder name: it becomes the folder on the card."];
+    return PF.checkName(work.name, DATA.stock);
+  }
+
+  function warnings() {
+    const out = [];
+    if (TAKEN.has(work.name) && !source) {
+      out.push(`gameframe-art has a piece called ${work.name}; on the card yours would replace it.`);
+    }
+    work.frames.forEach((f, i) => {
+      const white = f.filter((c) => rgb(c).every((v) => v >= 230)).length;
+      if (white > 64) out.push(`Frame ${i + 1} has ${white} bright white LEDs. Large white areas dazzle and draw a lot of current.`);
+    });
+    const dim = new Set();
+    work.frames.forEach((f, i) => f.forEach((c) => c && Math.max(...rgb(c)) < 24 && dim.add(i + 1)));
+    if (dim.size) out.push(`Some colours are so dark the LEDs may stay off (frame ${[...dim].slice(0, 5).join(", ")}).`);
+    if (work.frames.every((f) => f.every((c) => !c))) out.push("Every LED is off: there is nothing to see yet.");
+    return out;
+  }
+
+  function list(element, items, cls) {
+    element.replaceChildren(
+      ...items.map((text) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        if (cls) li.className = cls;
+        return li;
+      }),
+    );
+  }
+
+  // ---- rendering the controls ---------------------------------------------
+
+  function render(light) {
+    drawPanel();
+    $("counter").textContent = `${current + 1} / ${work.frames.length}`;
+    const playButton = $("play");
+    playButton.innerHTML = playing ? "&#10074;&#10074;" : "&#9654;";
+    playButton.setAttribute("aria-label", playing ? "Pause" : "Play");
+    const label = source ? `${source.name}: ${source.title}` : work.name ? `${work.name}${work.title ? ": " + work.title : ""}` : "Your piece";
+    $("status").textContent = `${label} · ${work.frames.length} frame${work.frames.length === 1 ? "" : "s"}${source ? " · from the gallery" : ""}`;
+    document.querySelectorAll(".tile").forEach((t) => t.setAttribute("aria-current", String(!!source && t.dataset.name === source.name)));
+    if (light) return highlightStrip();
+    if (document.activeElement !== $("hold")) $("hold").value = work.hold;
+    $("loop").checked = work.loop;
+    $("finish").checked = work.finish;
+    if (document.activeElement !== $("name")) $("name").value = work.name;
+    if (document.activeElement !== $("title")) $("title").value = work.title;
+    const errors = nameErrors();
+    list($("name-errors"), errors.length ? errors : ["Good name."], errors.length ? "" : "ok");
+    list($("warnings"), warnings());
+    renderStrip();
+    return undefined;
+  }
+
+  function renderStrip() {
+    const strip = $("strip");
+    strip.replaceChildren(
+      ...work.frames.map((f, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("role", "option");
+        b.title = `Frame ${i + 1}`;
+        const canvas = tiny();
+        thumb(canvas, f);
+        const n = document.createElement("span");
+        n.textContent = i + 1;
+        b.append(canvas, n);
+        b.addEventListener("click", () => {
+          if (playing) stop();
+          current = i;
+          render(true);
+        });
+        return b;
+      }),
+    );
+    highlightStrip();
+  }
+  function highlightStrip() {
+    const buttons = $("strip").children;
+    for (let i = 0; i < buttons.length; i++) buttons[i].setAttribute("aria-selected", String(i === current));
+    const active = buttons[current];
+    if (active && !playing) active.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  // ---- gallery ------------------------------------------------------------
+
+  const tiles = [];
+  function renderGallery() {
+    const root = $("gallery");
+    for (const [theme, heading] of Object.entries(DATA.themes)) {
+      const pieces = LIBRARY.filter((p) => p.theme === theme);
+      if (!pieces.length) continue;
+      const section = document.createElement("section");
+      section.className = "theme";
+      const h = document.createElement("h3");
+      h.textContent = heading;
+      const grid = document.createElement("div");
+      grid.className = "tiles";
+      for (const piece of pieces) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "tile";
+        b.dataset.name = piece.name;
+        const canvas = tiny();
+        thumb(canvas, piece.frames[0]);
+        const name = document.createElement("b");
+        name.textContent = piece.name;
+        const title = document.createElement("small");
+        title.textContent = piece.title;
+        b.append(canvas, name, title);
+        b.addEventListener("click", () => {
+          if (source === piece) return;
+          if (!confirmReplace()) return;
+          load(piece, piece);
+          history.replaceState(null, "", "#" + piece.name);
+        });
+        grid.append(b);
+        tiles.push({ canvas, piece, frame: 0, next: 0 });
+      }
+      section.append(h, grid);
+      root.append(section);
+    }
+  }
+  function animateTiles(now) {
+    for (const t of tiles) {
+      if (t.piece.frames.length < 2 || now < t.next) continue;
+      t.frame = (t.frame + 1) % t.piece.frames.length;
+      thumb(t.canvas, t.piece.frames[t.frame]);
+      t.next = now + Math.max(40, t.piece.hold || 100);
+    }
+    requestAnimationFrame(animateTiles);
+  }
+
+  // ---- tabs ---------------------------------------------------------------
+
+  let activeTab = "gallery";
+  function showTab(name) {
+    activeTab = name;
+    document.querySelectorAll('[role="tab"]').forEach((t) => t.setAttribute("aria-selected", String(t.id === "t-" + name)));
+    document.querySelectorAll('[role="tabpanel"]').forEach((p) => (p.hidden = p.id !== "tab-" + name));
+  }
+
+  // ---- text, AI and downloads ---------------------------------------------
+
+  async function copy(text, done) {
+    try {
+      await navigator.clipboard.writeText(text);
+      flash(done);
+    } catch {
+      window.prompt("Copy this text:", text);
+    }
+  }
+  function flash(text) {
+    $("status").textContent = text;
+  }
+
+  // The piece as text, or null (with a note on the panel) when it has more
+  // colours than the text format can name, as photo-like pieces do.
+  function pieceText() {
+    try {
+      return PF.dump(work, PALETTE);
+    } catch (error) {
+      flash(`${error.message}: this piece does not fit the text format. "Download for the SD card" still works.`);
+      return null;
+    }
+  }
+
+  function download(name, bytes, type) {
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function needName() {
+    const errors = nameErrors();
+    if (!errors.length) return true;
+    showTab("save");
+    $("name").focus();
+    flash("Pick a folder name first: " + errors[0]);
+    return false;
+  }
+
+  function loadText() {
+    const text = $("answer").value;
+    try {
+      const piece = PF.parse(text, PALETTE);
+      if (!confirmReplace()) return;
+      load(piece, null);
+      dirty = true;
+      save();
+      list($("text-errors"), []);
+      flash(`Loaded ${piece.frames.length} frame${piece.frames.length === 1 ? "" : "s"} from the text.`);
+    } catch (error) {
+      list($("text-errors"), error.errors || [String(error.message || error)]);
+    }
+  }
+
+  // ---- wiring -------------------------------------------------------------
+
+  function wire() {
+    document.querySelectorAll('[role="tab"]').forEach((t) => t.addEventListener("click", () => showTab(t.id.slice(2))));
+    $("play").addEventListener("click", () => (playing ? stop() : play()));
+    $("prev").addEventListener("click", () => go(-1));
+    $("next").addEventListener("click", () => go(1));
+    $("hold").addEventListener("change", () => {
+      const v = Math.max(20, Math.min(60000, Number($("hold").value) || 100));
+      remember();
+      work.hold = v;
+      edited();
+    });
+    $("brightness").addEventListener("input", () => {
+      brightness = Number($("brightness").value) / 100;
+      drawPanel();
+    });
+    document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
+    for (const [id, fn] of Object.entries(ops)) $(id).addEventListener("click", fn);
+    document.querySelectorAll("[data-shift]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const [dx, dy] = b.dataset.shift.split(",").map(Number);
+        shift(dx, dy);
+      }),
+    );
+    $("onion").addEventListener("change", () => {
+      onion = $("onion").checked;
+      drawPanel();
+    });
+    $("undo").addEventListener("click", undo);
+    $("redo").addEventListener("click", redo);
+    $("restart").addEventListener("click", () => {
+      if (!confirmReplace()) return;
+      load({ frames: [blank()], hold: 120 }, null);
+      showTab("draw");
+    });
+    $("custom").addEventListener("input", () => setColour(parseInt($("custom").value.slice(1), 16)));
+
+    const palette = $("palette");
+    for (const p of DATA.palette) {
+      const c = parseInt(p.hex, 16);
+      if (!c) continue; // black is the eraser
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.c = c;
+      b.textContent = p.char;
+      b.title = `${p.name} (${p.char}, #${p.hex})`;
+      b.style.background = css(c);
+      const [r, g, bl] = rgb(c);
+      if (r * 0.3 + g * 0.59 + bl * 0.11 < 110) b.classList.add("dark");
+      b.addEventListener("click", () => {
+        setColour(c);
+        if (tool === "eraser" || tool === "pick") setTool("pen");
+      });
+      palette.append(b);
+    }
+
+    $("prompt").textContent = DATA.prompt;
+    $("copy-prompt").addEventListener("click", () => {
+      const idea = $("idea").value.trim() || "(describe what to draw here)";
+      copy(DATA.prompt.trimEnd() + "\n\nIdea: " + idea + "\n", "Prompt copied. Paste it into your AI chat, then paste the answer in step 2.");
+    });
+    $("load-text").addEventListener("click", loadText);
+    $("copy-text").addEventListener("click", () => {
+      const text = pieceText();
+      if (text !== null) copy(text, "Copied the piece as text.");
+    });
+
+    for (const key of ["name", "title"]) {
+      $(key).addEventListener("input", () => {
+        work[key] = key === "name" ? $(key).value.trim().toLowerCase() : $(key).value;
+        dirty = true;
+        save();
+        render();
+      });
+    }
+    for (const key of ["loop", "finish"]) {
+      $(key).addEventListener("change", () => {
+        remember();
+        work[key] = $(key).checked;
+        edited();
+      });
+    }
+    $("dl-zip").addEventListener("click", () => {
+      if (!needName()) return;
+      download(`${work.name}.zip`, PF.zip(PF.cardFiles(work, work.name)), "application/zip");
+      flash(`Downloaded ${work.name}.zip: unzip it and copy the folder onto the card.`);
+    });
+    $("dl-txt").addEventListener("click", () => {
+      const text = needName() && pieceText();
+      if (text) download(`${work.name}.txt`, new TextEncoder().encode(text), "text/plain");
+    });
+    $("share").addEventListener("click", () => {
+      const text = needName() && pieceText();
+      if (!text) return;
+      const url = `${DATA.repository}/issues/new?template=new-art.yml&title=${encodeURIComponent("New art: " + work.name)}`;
+      // Both inside the click: browsers allow the clipboard and a new tab only there.
+      copy(text, "Copied. Paste the text into the form that just opened.");
+      window.open(url, "_blank", "noopener");
+    });
+
+    document.addEventListener("keydown", (e) => {
+      const target = e.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        return e.shiftKey ? redo() : undo();
+      }
+      if (mod && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        return redo();
+      }
+      if (mod || e.altKey) return undefined;
+      const keys = {
+        " ": () => (playing ? stop() : play()),
+        ArrowLeft: () => go(-1),
+        ArrowRight: () => go(1),
+        p: () => setTool("pen"),
+        e: () => setTool("eraser"),
+        f: () => setTool("fill"),
+        i: () => setTool("pick"),
+        n: ops.add,
+        d: ops.dup,
+        o: () => {
+          onion = !onion;
+          $("onion").checked = onion;
+          drawPanel();
+        },
+      };
+      const action = keys[e.key];
+      if (!action) return undefined;
+      if (e.key === " " && target instanceof HTMLButtonElement) return undefined;
+      e.preventDefault();
+      action();
+      return undefined;
+    });
+  }
+
+  function start() {
+    wire();
+    renderGallery();
+    setTool("pen");
+    setColour(PALETTE.R);
+    const wanted = LIBRARY.find((p) => "#" + p.name === location.hash);
+    let saved = null;
+    try {
+      saved = localStorage.getItem(STORE);
+    } catch {
+      saved = null;
+    }
+    if (wanted) {
+      load(wanted, wanted);
+    } else if (saved) {
+      try {
+        restore(saved);
+        dirty = true;
+        render();
+        flash("Welcome back: this is the piece you were working on.");
+      } catch {
+        load(LIBRARY[0], LIBRARY[0]);
+      }
+    } else if (LIBRARY.length) {
+      load(LIBRARY[0], LIBRARY[0]);
+    } else {
+      render();
+    }
+    if (!REDUCED) requestAnimationFrame(animateTiles);
+    // A link such as .../#fondue opens that piece, also from a link on this page.
+    window.addEventListener("hashchange", () => {
+      const piece = LIBRARY.find((p) => "#" + p.name === location.hash);
+      if (piece && piece !== source && confirmReplace()) load(piece, piece);
+    });
+  }
+
+  start();
+})();

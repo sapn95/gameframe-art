@@ -9,6 +9,7 @@ __pycache__/
 dist/
 build/
 *.whl
+_site/
 
 # Coverage
 .coverage
