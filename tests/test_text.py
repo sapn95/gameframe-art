@@ -342,3 +342,28 @@ def test_site_keeps_the_files_of_images_that_pan(tmp_path):
     build.build(art)
     zug = next(p for p in site.data(art)["pieces"] if p["name"] == "zug")
     assert "raw" not in zug
+
+
+def test_text_piece_file_names_follow_the_folder_rules(tmp_path):
+    (tmp_path / "longpiece.txt").write_text(frame_text())
+    with pytest.raises(ValueError, match=r"longpiece\.txt: the file name is the folder name"):
+        text_pieces(tmp_path)
+
+
+def test_settings_of_a_still_image_survive_dump():
+    still = textart.TextPiece([Frame()], hold=2000, loop=False, finish=True)
+    back = textart.parse(textart.dump(still))
+    assert (back.hold, back.loop, back.finish) == (2000, False, True)
+    plain = textart.dump(textart.TextPiece([Frame()]))
+    assert "hold" not in plain and "loop" not in plain
+
+
+def test_prose_around_a_fenced_answer_is_ignored():
+    text = "Sure! Here it is:\n```\ntitle: X\n" + frame_text() + "\n```\nEnjoy!\nThanks"
+    assert len(textart.parse(text).frames) == 1
+
+
+def test_dump_keeps_to_the_frame_limit(monkeypatch):
+    monkeypatch.setattr(textart, "MAX_FRAMES", 1)
+    with pytest.raises(ValueError, match="takes 1 at most"):
+        textart.dump(textart.TextPiece([Frame(), Frame()]))

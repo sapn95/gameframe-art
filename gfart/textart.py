@@ -114,8 +114,10 @@ class _Reader:
             self.blocks.append(self.block)
             self.block = []
 
-    def line(self, n: int, raw: str) -> None:
+    def line(self, n: int, raw: str, outside: bool) -> None:
         line = raw.strip()
+        if outside and not line.startswith("```"):
+            return  # prose around a fenced answer
         if not line or line.startswith("```") or (len(line) != SIZE and _LABEL.match(line)):
             self.end_block()
             return
@@ -163,8 +165,14 @@ class _Reader:
 
 def parse(text: str) -> TextPiece:
     reader = _Reader()
-    for n, raw in enumerate(text.splitlines(), 1):
-        reader.line(n, raw)
+    lines = text.splitlines()
+    # When the answer has code fences, only what is inside them counts.
+    fenced = any(line.strip().startswith("```") for line in lines)
+    inside = False
+    for n, raw in enumerate(lines, 1):
+        if raw.strip().startswith("```"):
+            inside = not inside
+        reader.line(n, raw, outside=fenced and not inside and not raw.strip().startswith("```"))
     reader.end_block()
     reader.frames()
     if not reader.blocks and not reader.errors:
@@ -176,8 +184,23 @@ def parse(text: str) -> TextPiece:
     return reader.piece
 
 
+def _settings(piece: TextPiece) -> list[str]:
+    """The header lines; a still image only lists what differs from the default."""
+    head = [f"{key}: {getattr(piece, key)}" for key in ("name", "title", "theme") if getattr(piece, key)]
+    many = len(piece.frames) > 1
+    if many or piece.hold is not None:
+        head.append(f"hold: {piece.hold if piece.hold is not None else 100}")
+    if many or not piece.loop:
+        head.append(f"loop: {'true' if piece.loop else 'false'}")
+    if piece.finish:
+        head.append("finish: true")
+    return head
+
+
 def dump(piece: TextPiece) -> str:
     """The text of a piece; colours outside the palette go on a colors line."""
+    if len(piece.frames) > MAX_FRAMES:
+        raise ValueError(f"{len(piece.frames)} frames; the text format takes {MAX_FRAMES} at most")
     names = {BLACK: "."}
     for char, rgb in PALETTE.items():
         names.setdefault(rgb, char)
@@ -197,15 +220,7 @@ def dump(piece: TextPiece) -> str:
                 chars.append(names.get(rgb) or extra[rgb])
             rows.append("".join(chars))
         body.append("\n".join(rows))
-    head = []
-    for key in ("name", "title", "theme"):
-        if getattr(piece, key):
-            head.append(f"{key}: {getattr(piece, key)}")
-    if len(piece.frames) > 1:
-        head.append(f"hold: {piece.hold if piece.hold is not None else 100}")
-        head.append(f"loop: {'true' if piece.loop else 'false'}")
-        if piece.finish:
-            head.append("finish: true")
+    head = _settings(piece)
     if extra:
         head.append("colors: " + " ".join(f"{c}=#{r:02x}{g:02x}{b:02x}" for (r, g, b), c in extra.items()))
     return "\n".join(head) + "\n\n" + "\n\n".join(body) + "\n"

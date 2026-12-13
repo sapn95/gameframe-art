@@ -57,9 +57,13 @@ class Piece:
 
 def text_pieces(folder: Path = TEXT_PIECES) -> list[Piece]:
     from .. import textart
+    from ..layout import check_name
 
     pieces = []
     for path in sorted(folder.glob("*.txt")) if folder.is_dir() else []:
+        problems = check_name(path.stem)
+        if problems:
+            raise ValueError(f"{path.name}: the file name is the folder name, and {'; '.join(problems)}")
         try:
             parsed = textart.parse(path.read_text(encoding="utf-8"))
         except textart.TextArtError as exc:
