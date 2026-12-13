@@ -106,8 +106,8 @@
         return undefined;
       }
       let pixels = row(line);
-      if (pixels !== null && !block.length && pixels.length !== SIZE) {
-        // A short remark before a frame, such as "Sure!", is not a row.
+      if (pixels !== null && (block.length === 0 || block.length === SIZE) && pixels.length !== SIZE) {
+        // A short remark before or after a frame, such as "Sure!", is not a row.
         const known = (c) => c === "." || has(palette, c) || has(piece.colours, c);
         if (![...pixels].every(known)) pixels = null;
       }

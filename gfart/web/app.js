@@ -206,6 +206,7 @@
     dirty = false;
     undoStack.length = 0;
     redoStack.length = 0;
+    $("mine").checked = false; // a new drawing is not in the set until chosen
     render();
     if (work.frames.length > 1 && !REDUCED) play(); // Play still starts it
   }
@@ -374,12 +375,21 @@
       edited(true);
       return;
     }
-    remember();
-    stroke = { last: at, value: erase ? 0 : colour, frame, pointer: e.pointerId };
-    frame[at[1] * SIZE + at[0]] = stroke.value;
+    stroke = { last: at, value: erase ? 0 : colour, frame, pointer: e.pointerId, changed: false };
     panel.setPointerCapture(e.pointerId);
-    edited(true);
+    if (paint(at[0], at[1])) edited(true);
+    else drawPanel();
   });
+  // One pixel of the stroke; the first one that changes makes it an edit
+  // (undo step, original files dropped), so a click on the same colour is none.
+  function paint(x, y) {
+    const i = y * SIZE + x;
+    if (stroke.frame[i] === stroke.value) return false;
+    if (!stroke.changed) remember();
+    stroke.changed = true;
+    stroke.frame[i] = stroke.value;
+    return true;
+  }
   panel.addEventListener("pointermove", (e) => {
     if (stroke && e.pointerId !== stroke.pointer) return;
     const at = cellAt(e);
@@ -387,12 +397,13 @@
     hover = at;
     if (stroke && stroke.frame !== work.frames[current]) stroke = null; // the frame changed under the pointer
     if (stroke && at) {
-      const frame = stroke.frame;
+      let changed = false;
       line(stroke.last, at, (x, y) => {
-        frame[y * SIZE + x] = stroke.value;
+        changed = paint(x, y) || changed;
       });
       stroke.last = at;
-      touched();
+      if (changed) touched();
+      else if (moved) drawPanel();
     } else if (moved) {
       drawPanel();
     }
@@ -596,6 +607,7 @@
         b.append(canvas, n);
         b.addEventListener("click", () => {
           if (playing) stop();
+          stroke = null; // as go() does: the stroke belongs to the other frame
           current = i;
           render(true);
         });
@@ -783,9 +795,12 @@
     }
   }
   let flashUntil = 0;
+  let flashTimer = null;
   function flash(text) {
     flashUntil = Date.now() + 5000; // playback must not overwrite it at once
     $("status").textContent = text;
+    clearTimeout(flashTimer); // a newer message restarts the wait
+    flashTimer = setTimeout(() => render(false, true), 5000);
   }
 
   // The piece as text, or null (with a note on the panel) when it has more
@@ -824,7 +839,10 @@
     try {
       const piece = PF.parse(text, PALETTE);
       if (!confirmReplace()) return;
+      // A revision of the drawing (same name) keeps the credits it came with.
+      const kept = piece.name && piece.name === work.name ? credit : null;
       load(piece, null);
+      credit = kept;
       dirty = true;
       unlink();
       save();
@@ -861,6 +879,10 @@
       work.hold = v;
       $("hold").value = v;
       restored();
+      if (playing) {
+        stop(); // the pending tick still has the old time
+        play();
+      }
     });
     $("brightness").addEventListener("input", () => {
       brightness = Number($("brightness").value) / 100;
