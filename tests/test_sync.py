@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import plistlib
+import shutil
 import subprocess
 import zipfile
 from pathlib import Path
@@ -478,3 +479,14 @@ def test_old_manifests_without_a_selection_still_read(art, card):
     assert sync.selection(card) is None
     (card / sync.MANIFEST).write_text("# only:\nzug\n")
     assert sync.selection(card) is None
+
+
+def test_a_remembered_piece_deleted_from_the_repository_leaves_the_card(art, card):
+    sync.sync(art, card, force=True, only=["kafi", "silvester"])
+    shutil.rmtree(art / "kafi")
+    log = sync.sync(art, card, force=True)
+    assert "remove kafi/ (no longer in the repository)" in log
+    assert {p.name for p in card.iterdir() if p.is_dir()} - {"00system"} == {"fuerwerk"}
+    assert sync.selection(card) == ["kafi", "silvester"]
+    with pytest.raises(ValueError, match="'kafi' is neither"):
+        sync.sync(art, card, force=True, only=["kafi"])

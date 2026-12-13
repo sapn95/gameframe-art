@@ -281,7 +281,7 @@ def sync(
 
     stock = stock or {}
     chosen = None if everything else (only if only else selection(card) if card.is_dir() else None)
-    wanted = collections.resolve(chosen, art) if chosen else None
+    wanted = collections.resolve(chosen, art, strict=bool(only)) if chosen else None
     ours = _preflight(art, card, stock, force, adopt, wanted)
     before = _owned(card)
     if not dry_run:
