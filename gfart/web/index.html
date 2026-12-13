@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Everything is inline; the page asks no other server for anything. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Play, draw and download 16x16 pixel art for the LEDSEQ Game Frame.">
+<title>Game Frame simulator · gameframe-art</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header class="top">
+  <h1>Game Frame simulator</h1>
+  <p>Watch the pieces from <a href="https://github.com/sapn95/gameframe-art">gameframe-art</a>, draw your own or let an AI draw one, and download it for your SD card.</p>
+</header>
+
+<main class="layout">
+  <section class="stage" aria-label="LED panel">
+    <canvas id="panel" width="512" height="512" aria-label="The 16 by 16 LED panel"></canvas>
+    <div class="transport">
+      <button id="prev" type="button" title="Previous frame (←)" aria-label="Previous frame">&#9664;</button>
+      <button id="play" type="button" class="play" title="Play or pause (space)" aria-label="Play">&#9654;</button>
+      <button id="next" type="button" title="Next frame (→)" aria-label="Next frame">&#9654;</button>
+      <span id="counter" class="counter">1 / 1</span>
+      <label class="inline">Frame time <input id="hold" type="number" min="20" max="60000" step="10"> ms</label>
+      <label class="inline">Brightness <input id="brightness" type="range" min="10" max="100" value="100"></label>
+    </div>
+    <p id="status" class="status" role="status"></p>
+  </section>
+
+  <section class="side">
+    <div class="tabs" role="tablist" aria-label="What to do">
+      <button type="button" role="tab" id="t-gallery" aria-controls="tab-gallery" aria-selected="true">Gallery</button>
+      <button type="button" role="tab" id="t-draw" aria-controls="tab-draw" aria-selected="false">Draw</button>
+      <button type="button" role="tab" id="t-ai" aria-controls="tab-ai" aria-selected="false">Ask an AI</button>
+      <button type="button" role="tab" id="t-save" aria-controls="tab-save" aria-selected="false">Save</button>
+    </div>
+
+    <div class="tab" id="tab-gallery" role="tabpanel" aria-labelledby="t-gallery">
+      <p>Click a piece to play it. Then change it in <b>Draw</b>, or start your own from scratch.</p>
+      <div id="gallery"></div>
+    </div>
+
+    <div class="tab" id="tab-draw" role="tabpanel" aria-labelledby="t-draw" hidden>
+      <div class="row tools" role="group" aria-label="Tools">
+        <button type="button" data-tool="pen" title="Pen (P)">Pen</button>
+        <button type="button" data-tool="eraser" title="Eraser (E); right-click erases too">Eraser</button>
+        <button type="button" data-tool="fill" title="Fill an area (F)">Fill</button>
+        <button type="button" data-tool="pick" title="Pick a colour from the panel (I)">Pick</button>
+        <span class="current" title="Current colour"><span id="swatch"></span></span>
+      </div>
+      <div id="palette" class="palette" role="group" aria-label="Palette"></div>
+      <label class="inline">Any other colour <input type="color" id="custom" value="#ff8800"></label>
+
+      <h3>Frames</h3>
+      <div id="strip" class="strip" role="listbox" aria-label="Frames"></div>
+      <div class="row">
+        <button type="button" id="add" title="New empty frame after this one (N)">+ Empty</button>
+        <button type="button" id="dup" title="Copy this frame (D)">+ Copy</button>
+        <button type="button" id="del">Delete</button>
+        <button type="button" id="left" title="Move this frame earlier">&#9664; Move</button>
+        <button type="button" id="right" title="Move this frame later">Move &#9654;</button>
+      </div>
+      <div class="row">
+        <span class="label">Shift</span>
+        <button type="button" data-shift="0,-1" aria-label="Shift up">&#9650;</button>
+        <button type="button" data-shift="0,1" aria-label="Shift down">&#9660;</button>
+        <button type="button" data-shift="-1,0" aria-label="Shift left">&#9664;</button>
+        <button type="button" data-shift="1,0" aria-label="Shift right">&#9654;</button>
+        <button type="button" id="mirror">Mirror</button>
+        <button type="button" id="clear">Clear</button>
+        <label class="inline"><input type="checkbox" id="onion"> Onion skin</label>
+      </div>
+      <div class="row">
+        <button type="button" id="undo" title="Ctrl+Z">Undo</button>
+        <button type="button" id="redo" title="Ctrl+Shift+Z">Redo</button>
+        <button type="button" id="restart">Start a new piece</button>
+      </div>
+      <p class="hint">Click or drag on the panel to draw. Keys: P pen, E eraser, F fill, I pick, N new frame, D copy frame, O onion skin, ← → frames, space play, Ctrl+Z undo.</p>
+    </div>
+
+    <div class="tab" id="tab-ai" role="tabpanel" aria-labelledby="t-ai" hidden>
+      <ol class="steps">
+        <li>
+          <h3>Describe your idea</h3>
+          <textarea id="idea" rows="3" placeholder="A cow ringing her bell on an alpine meadow"></textarea>
+          <div class="row">
+            <button type="button" id="copy-prompt" class="primary">Copy the prompt</button>
+            <span class="muted">and paste it into Claude, ChatGPT or any other AI chat.</span>
+          </div>
+          <details><summary>Show the prompt</summary><pre id="prompt"></pre></details>
+        </li>
+        <li>
+          <h3>Paste the answer here</h3>
+          <textarea id="answer" rows="8" spellcheck="false" placeholder="title: ...&#10;hold: 120&#10;&#10;................"></textarea>
+          <div class="row"><button type="button" id="load-text" class="primary">Show it on the panel</button></div>
+          <ul id="text-errors" class="errors"></ul>
+        </li>
+        <li>
+          <h3>Make it better</h3>
+          <p>Touch it up in <b>Draw</b>. Or tell the AI what is off, for example "the cow faces the wrong way", and paste its next answer.</p>
+          <div class="row"><button type="button" id="copy-text">Copy this piece as text</button>
+          <span class="muted">to give the AI your current version.</span></div>
+        </li>
+      </ol>
+    </div>
+
+    <div class="tab" id="tab-save" role="tabpanel" aria-labelledby="t-save" hidden>
+      <label>Folder name on the card <input id="name" maxlength="8" autocomplete="off" spellcheck="false" placeholder="fondue"></label>
+      <ul id="name-errors" class="errors"></ul>
+      <label>Title <input id="title" autocomplete="off" placeholder="Cheese fondue"></label>
+      <label class="check"><input type="checkbox" id="loop"> Loop while the folder is on screen</label>
+      <label class="check"><input type="checkbox" id="finish"> Play to the last frame before the next folder</label>
+      <ul id="warnings" class="warnings"></ul>
+      <div class="row">
+        <button type="button" id="dl-zip" class="primary">Download for the SD card</button>
+        <button type="button" id="dl-txt">Download as text</button>
+        <button type="button" id="share">Add it to gameframe-art</button>
+      </div>
+      <details open>
+        <summary>Getting it onto the frame</summary>
+        <ol>
+          <li>Unzip the download. It holds one folder named like your piece, with <code>0.bmp</code>, <code>1.bmp</code> ... and a <code>config.ini</code>.</li>
+          <li>Copy that folder to the top level of the card, next to <code>00system</code>.</li>
+          <li>On a Mac, run this before you eject, or the frame shows the hidden folders macOS adds as empty slots: <code>dot_clean -m /Volumes/GAMEFRAME; rm -rf /Volumes/GAMEFRAME/.fseventsd /Volumes/GAMEFRAME/.Spotlight-V100</code></li>
+        </ol>
+        <p>With <a href="https://github.com/sapn95/gameframe-art#put-it-on-a-card">gfart</a> it is simpler: save the text into <code>pieces/</code>, then <code>uv run gfart build</code> and <code>uv run gfart sync /Volumes/GAMEFRAME --eject</code>.</p>
+      </details>
+      <p class="muted">"Add it to gameframe-art" copies the piece as text and opens a form on GitHub. Paste it there; once it is in, everyone gets it with their next sync.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  Code MIT, art CC BY 4.0. Game Frame is a product of LEDSEQ; this project has no connection to it. Your drawing stays in this browser until you download it.
+</footer>
+
+<script id="data" type="application/json">/*DATA*/</script>
+<script>/*FORMAT*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

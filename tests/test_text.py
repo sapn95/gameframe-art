@@ -1,0 +1,244 @@
+"""The piece text format, text pieces, the AI prompt and the simulator page."""
+
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from gfart import build, cli, layout, site, textart
+from gfart.canvas import NAMES, PALETTE, Frame
+from gfart.pieces import THEMES, all_pieces, text_pieces
+
+ROW = "." * 16
+
+
+def frame_text(*rows: str) -> str:
+    return "\n".join([*rows, *[ROW] * (16 - len(rows))])
+
+
+def test_parse_reads_settings_colours_and_frames():
+    text = "\n".join(
+        [
+            "title: Test",
+            "theme: alp",
+            "hold: 150",
+            "loop: no",
+            "finish: yes",
+            "colors: 1=#112233, 2 = #ABCDEF",
+            "",
+            frame_text("R" * 16),
+            "",
+            frame_text(ROW, "12" * 8),
+        ]
+    )
+    piece = textart.parse(text)
+    assert (piece.title, piece.theme, piece.hold, piece.loop, piece.finish) == ("Test", "alp", 150, False, True)
+    assert piece.colours == {"1": (0x11, 0x22, 0x33), "2": (0xAB, 0xCD, 0xEF)}
+    assert piece.frames[0].get(15, 0) == PALETTE["R"]
+    assert piece.frames[1].get(1, 1) == (0xAB, 0xCD, 0xEF)
+    assert piece.frames[1].get(0, 0) == (0, 0, 0)
+
+
+def test_parse_forgives_what_chat_answers_add():
+    text = "\n".join(
+        [
+            "Here is your animation:",
+            "```",
+            "Title: Star",
+            "Speed: 90",
+            "Frame 1:",
+            frame_text(" ".join("Y" * 16)),
+            "# the second frame",
+            "frame 2",
+            frame_text(ROW, "Y" * 16),
+            "```",
+            "Enjoy!  It loops forever.",
+        ]
+    )
+    piece = textart.parse(text)
+    assert piece.title == "Star"
+    assert piece.hold == 90
+    assert len(piece.frames) == 2
+    assert piece.frames[0].get(3, 0) == PALETTE["Y"]
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("hold: soon\n" + frame_text(), "line 1: hold must be a number"),
+        ("hold: 99999\n" + frame_text(), "up to 60000"),
+        ("loop: maybe\n" + frame_text(), "line 1: loop must be true or false"),
+        ("mood: happy\n" + frame_text(), "line 1: unknown setting 'mood'"),
+        ("colors: none\n" + frame_text(), "colors needs entries"),
+        ("colors: .=#000000\n" + frame_text(), "cannot name a colour"),
+        (frame_text("RRR"), "line 1: 3 pixels; a row needs 16"),
+        (frame_text("X" * 16), "line 1: 'X' is neither in the palette"),
+        (ROW + "\n" + ROW, "line 1: this frame has 2 rows"),
+        ("title: nothing", "no frames"),
+    ],
+)
+def test_parse_errors_name_the_line(text, message):
+    with pytest.raises(textart.TextArtError, match=re.escape(message)):
+        textart.parse(text)
+
+
+def test_parse_limits_the_frame_count(monkeypatch):
+    monkeypatch.setattr(textart, "MAX_FRAMES", 1)
+    with pytest.raises(textart.TextArtError, match="2 frames; 1 at most"):
+        textart.parse(frame_text() + "\n\n" + frame_text())
+
+
+def test_dump_round_trips_every_piece_that_fits():
+    fitted = 0
+    for piece in all_pieces():
+        source = textart.TextPiece(
+            piece.frames, title=piece.title, hold=piece.hold, loop=piece.loop, finish=piece.finish
+        )
+        try:
+            text = textart.dump(source)
+        except ValueError as exc:
+            assert "colours outside the palette" in str(exc)
+            continue
+        back = textart.parse(text)
+        assert back.frames == piece.frames, piece.folder
+        assert (back.title, back.finish) == (piece.title, piece.finish)
+        fitted += 1
+    assert fitted > len(all_pieces()) / 2
+
+
+def test_dump_names_extra_colours_and_writes_still_images_plainly():
+    f = Frame()
+    f.set(0, 0, (1, 2, 3))
+    text = textart.dump(textart.TextPiece([f], name="x", theme="more"))
+    assert text.startswith("name: x\ntheme: more\ncolors: 1=#010203\n\n1...")
+    assert "hold" not in text
+
+
+def test_dump_runs_out_of_spare_characters():
+    f = Frame()
+    for i in range(len(textart.FREE) + 1):
+        f.set(i % 16, i // 16, (i + 1, 0, 1))
+    with pytest.raises(ValueError, match="outside the palette"):
+        textart.dump(textart.TextPiece([f]))
+
+
+def test_text_pieces_load_and_check(tmp_path):
+    (tmp_path / "glow.txt").write_text(
+        "title: Glow\ntheme: nowhere\nhold: 50\n\n" + frame_text("R" * 16) + "\n\n" + frame_text()
+    )
+    (tmp_path / "dot.txt").write_text(frame_text("Y" + "." * 15))
+    pieces = {p.folder: p for p in text_pieces(tmp_path)}
+    assert pieces["glow"].theme == "more"
+    assert (pieces["glow"].hold, pieces["glow"].title) == (50, "Glow")
+    assert (pieces["dot"].hold, pieces["dot"].title, pieces["dot"].config_ini()) == (None, "dot", None)
+    assert text_pieces(tmp_path / "missing") == []
+
+    (tmp_path / "bad.txt").write_text("name: other\n" + frame_text())
+    with pytest.raises(ValueError, match=re.escape("bad.txt: name says 'other'")):
+        text_pieces(tmp_path)
+    (tmp_path / "bad.txt").write_text(frame_text("RR"))
+    with pytest.raises(ValueError, match=re.escape("bad.txt: line 1")):
+        text_pieces(tmp_path)
+
+
+def test_build_includes_text_pieces(tmp_path, monkeypatch):
+    source = tmp_path / "pieces"
+    source.mkdir()
+    (source / "dot.txt").write_text(frame_text("Y" + "." * 15))
+    monkeypatch.setattr("gfart.pieces.TEXT_PIECES", source)
+    monkeypatch.setattr("gfart.build.all_pieces", lambda: all_pieces(source))
+    art = tmp_path / "art"
+    build.build(art)
+    assert (art / "dot" / "0.bmp").exists()
+
+
+def test_every_theme_has_a_heading_and_every_piece_a_theme():
+    assert {p.theme for p in all_pieces()} <= set(THEMES)
+
+
+def test_prompt_lists_the_palette_exactly():
+    prompt = site.prompt_text()
+    listed = re.findall(r"^(\S) #([0-9a-f]{6}) (.+)$", prompt, re.MULTILINE)
+    assert listed == [(c, f"{r:02x}{g:02x}{b:02x}", NAMES[c]) for c, (r, g, b) in PALETTE.items()], (
+        "docs/ai-prompt.md is out of step with the palette; paste textart.palette_lines()"
+    )
+    assert set(NAMES) == set(PALETTE)
+    assert "Idea:" not in prompt
+    heart = re.search(r"An example frame, a red heart:\n\n(.*?)\n\n", prompt, re.DOTALL)
+    assert heart and len(textart.parse(heart.group(1)).frames) == 1
+
+
+def test_prompt_needs_its_block(tmp_path):
+    (tmp_path / "p.md").write_text("no block")
+    with pytest.raises(ValueError, match="no ```text block"):
+        site.prompt_text(tmp_path / "p.md")
+
+
+def test_site_carries_every_folder(tmp_path):
+    art = tmp_path / "art"
+    build.build(art)
+    (art / "mine").mkdir()
+    (art / "mine" / "0.bmp").write_bytes((art / "zug" / "0.bmp").read_bytes())
+    (art / "empty").mkdir()
+    html = site.page(art)
+    assert "/*" + "DATA*/" not in html
+    raw = re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.DOTALL).group(1)
+    data = json.loads(raw)
+    names = [p["name"] for p in data["pieces"]]
+    assert names[0] == "zug" and "mine" in names and "empty" not in names
+    mine = next(p for p in data["pieces"] if p["name"] == "mine")
+    assert (mine["theme"], mine["title"], mine["hold"]) == ("more", "mine", None)
+    zug = next(p for p in data["pieces"] if p["name"] == "zug")
+    assert (zug["hold"], zug["finish"], len(zug["frames"]), zug["width"]) == (70, True, 64, 1)
+    assert "heart" in data["stock"] and data["themes"] == THEMES
+
+
+def test_site_keeps_script_tags_out_of_the_data(tmp_path, monkeypatch):
+    art = tmp_path / "art"
+    art.mkdir()
+    monkeypatch.setattr(site, "prompt_text", lambda: "</script><script>alert(1)</script>")
+    html = site.page(art)
+    assert html.count("</script>") == 3  # the three real ones
+
+
+def test_site_loads_nothing_from_elsewhere(tmp_path):
+    art = tmp_path / "art"
+    art.mkdir()
+    html = site.page(art)
+    assert not re.search(r"""(src|href)=["']?(https?:)?//""", html.replace('href="https://github.com', ""))
+    assert "default-src 'none'" in html
+
+
+def test_site_encodes_many_colours_with_two_characters():
+    f = Frame()
+    for i in range(70):
+        f.set(i % 16, i // 16, (i + 1, 0, 0))
+    encoded = site.encode([f])
+    assert encoded["width"] == 2 and len(encoded["frames"][0]) == 512
+
+
+def test_site_template_markers(tmp_path, monkeypatch):
+    web = tmp_path / "web"
+    web.mkdir()
+    for name in ("style.css", "piece-format.js", "app.js"):
+        (web / name).write_text("")
+    (web / "index.html").write_text("/*STYLE*/ only")
+    monkeypatch.setattr(site, "WEB", web)
+    art = tmp_path / "art"
+    art.mkdir()
+    with pytest.raises(ValueError, match="exactly one"):
+        site.page(art)
+
+
+def test_cli_site_and_animation_settings(tmp_path, capsys):
+    art = tmp_path / "art"
+    build.build(art)
+    assert cli.main(["--art", str(art), "site", "--out", str(tmp_path / "out")]) == 0
+    assert (tmp_path / "out" / "index.html").stat().st_size > 10000
+    assert "open it in a browser" in capsys.readouterr().out
+    assert layout.animation(art / "zug") == {"hold": 70, "loop": True, "finish": True}
+    assert layout.animation(art / "baum" / "nothing") == {}
+    (art / "zug" / "config.ini").write_text("[translate]\nmovex = 1\n")
+    assert layout.animation(art / "zug") == {}

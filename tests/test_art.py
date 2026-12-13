@@ -8,7 +8,7 @@ import pytest
 
 from gfart import bmp, build, layout
 from gfart.canvas import PALETTE, SIZE, Frame, Sprite
-from gfart.pieces import all_pieces
+from gfart.pieces import THEMES, all_pieces
 
 
 def test_frame_from_art_needs_a_full_grid():
@@ -99,7 +99,7 @@ def test_every_piece_is_valid():
         assert (ini is None) == (len(piece.frames) == 1)
         if ini:
             assert layout.check_ini(ini) == []
-        assert piece.theme in {"bahn", "wy", "bier", "wienacht"}
+        assert piece.theme in THEMES
 
 
 def test_the_committed_art_matches_the_generator(tmp_path):

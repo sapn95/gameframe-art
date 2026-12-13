@@ -1,0 +1,39 @@
+name: New art
+description: Send a piece for gameframe-art, drawn in the simulator or by an AI.
+title: "New art: "
+labels: ["art"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for drawing something. Paste the piece as text below: the
+        [simulator](https://sapn95.github.io/gameframe-art/)'s "Add it to
+        gameframe-art" button has already copied it. Once it is in the
+        repository, everyone gets it with their next sync.
+  - type: input
+    id: name
+    attributes:
+      label: Folder name
+      description: 1 to 8 characters, a-z, 0-9 or _. This is the folder on the card.
+      placeholder: fondue
+    validations:
+      required: true
+  - type: textarea
+    id: piece
+    attributes:
+      label: The piece as text
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: credit
+    attributes:
+      label: Credit
+      description: How you want to be credited, if at all. If an AI drew it, which one.
+  - type: checkboxes
+    id: licence
+    attributes:
+      label: Licence
+      options:
+        - label: I made this, alone or with an AI, and it may be published under CC BY 4.0 like the rest of the art.
+          required: true

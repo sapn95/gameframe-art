@@ -1,0 +1,114 @@
+"""The simulator: one self-contained HTML page with every piece in it.
+
+The page needs no server and loads nothing from elsewhere. Everything it
+shows comes from art/, the palette and docs/ai-prompt.md, inlined at build
+time; GitHub Pages serves the result.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from . import bmp, layout
+from .canvas import NAMES, PALETTE, RGB, Frame
+from .pieces import THEMES, all_pieces
+
+WEB = Path(__file__).resolve().parent / "web"
+PROMPT = Path(__file__).resolve().parents[1] / "docs" / "ai-prompt.md"
+REPOSITORY = "https://github.com/sapn95/gameframe-art"
+ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+
+def prompt_text(path: Path = PROMPT) -> str:
+    """The prompt itself: the ```text block of docs/ai-prompt.md."""
+    match = re.search(r"^```text\n(.*?)^```", path.read_text(encoding="utf-8"), re.DOTALL | re.MULTILINE)
+    if not match:
+        raise ValueError(f"{path} has no ```text block")
+    # The block ends with a placeholder idea; the simulator adds the real one.
+    return re.sub(r"\nIdea:[^\n]*\n?$", "\n", match.group(1))
+
+
+def encode(frames: list[Frame]) -> dict[str, object]:
+    """Frames as indices into a colour list: a fraction of the size of hex."""
+    colours: list[RGB] = []
+    index: dict[RGB, int] = {}
+    for frame in frames:
+        for row in frame.px:
+            for rgb in row:
+                if rgb not in index:
+                    index[rgb] = len(colours)
+                    colours.append(rgb)
+    width = 1 if len(colours) <= len(ALPHABET) else 2
+    if len(colours) > len(ALPHABET) ** 2:
+        raise ValueError("too many colours in one piece for the simulator")
+
+    def code(i: int) -> str:
+        return ALPHABET[i] if width == 1 else ALPHABET[i // len(ALPHABET)] + ALPHABET[i % len(ALPHABET)]
+
+    return {
+        "colors": [f"{r:02x}{g:02x}{b:02x}" for r, g, b in colours],
+        "width": width,
+        "frames": ["".join(code(index[rgb]) for row in f.px for rgb in row) for f in frames],
+    }
+
+
+def data(art: Path) -> dict[str, object]:
+    generated = all_pieces()
+    meta = {piece.folder: piece for piece in generated}
+    position = {piece.folder: i for i, piece in enumerate(generated)}
+    order = {theme: i for i, theme in enumerate(THEMES)}
+    pieces = []
+    for folder in layout.art_folders(art):
+        paths = sorted(folder.glob("*.bmp"), key=lambda p: int(p.stem))
+        if not paths:
+            continue
+        piece = meta.get(folder.name)
+        settings = layout.animation(folder)
+        pieces.append(
+            {
+                "name": folder.name,
+                "title": piece.title if piece else folder.name,
+                "theme": piece.theme if piece else "more",
+                "hold": settings.get("hold"),
+                "loop": settings.get("loop", True),
+                "finish": settings.get("finish", False),
+                **encode([bmp.top_left(p.read_bytes()) for p in paths]),
+            }
+        )
+    # By theme, and within a theme in the order the theme module lists them.
+    pieces.sort(key=lambda p: (order.get(str(p["theme"]), len(order)), position.get(str(p["name"]), len(position))))
+    return {
+        "repository": REPOSITORY,
+        "palette": [{"char": c, "hex": f"{r:02x}{g:02x}{b:02x}", "name": NAMES[c]} for c, (r, g, b) in PALETTE.items()],
+        "themes": THEMES,
+        "stock": sorted(layout.STOCK_FOLDERS),
+        "prompt": prompt_text(),
+        "pieces": pieces,
+    }
+
+
+def page(art: Path) -> str:
+    template = (WEB / "index.html").read_text(encoding="utf-8")
+    payload = json.dumps(data(art), separators=(",", ":"), ensure_ascii=False)
+    # Inside <script>, "</" could end the element early; "<\/" is the same JSON.
+    payload = payload.replace("</", "<\\/")
+    parts = {
+        "/*STYLE*/": (WEB / "style.css").read_text(encoding="utf-8"),
+        "/*FORMAT*/": (WEB / "piece-format.js").read_text(encoding="utf-8"),
+        "/*APP*/": (WEB / "app.js").read_text(encoding="utf-8"),
+        "/*DATA*/": payload,
+    }
+    for marker, text in parts.items():
+        if template.count(marker) != 1:
+            raise ValueError(f"index.html needs exactly one {marker}")
+        template = template.replace(marker, text)
+    return template
+
+
+def write(art: Path, out: Path) -> Path:
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / "index.html"
+    target.write_text(page(art), encoding="utf-8")
+    return target

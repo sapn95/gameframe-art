@@ -187,5 +187,24 @@ def check_folder(path: Path) -> Report:
     return report
 
 
+def animation(path: Path) -> dict[str, int | bool]:
+    """The [animation] settings of a folder's config.ini, where it has them."""
+    ini = path / "config.ini"
+    if not ini.exists():
+        return {}
+    parser = configparser.ConfigParser(comment_prefixes=("#", ";"), inline_comment_prefixes=None, interpolation=None)
+    parser.read_string(ini.read_text(encoding="utf-8"))
+    if not parser.has_section("animation"):
+        return {}
+    section = parser["animation"]
+    found: dict[str, int | bool] = {}
+    if "hold" in section:
+        found["hold"] = section.getint("hold")
+    for key in ("loop", "finish"):
+        if key in section:
+            found[key] = section.getboolean(key)
+    return found
+
+
 def art_folders(art: Path) -> list[Path]:
     return sorted(p for p in art.iterdir() if p.is_dir() and not p.name.startswith("."))

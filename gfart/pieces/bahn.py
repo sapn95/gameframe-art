@@ -224,4 +224,44 @@ def zugfront() -> Piece:
     return Piece("zugfront", "Train approaching at night", frames, hold=160, finish=True)
 
 
-PIECES = [zug, wiezug, signal, viadukt, zugfront]
+CABIN = Sprite("""
+    ..g..
+    .gGg.
+    RRRRR
+    RCRCR
+    RRRRR
+    .rrr.
+""")
+
+
+def cable_y(x: int) -> int:
+    """The haul rope runs from the valley station (2, 12) to the top (14, 3)."""
+    return round(12 - (x - 2) * 9 / 12)
+
+
+def gondola(hx: int) -> Frame:
+    f = Frame(PALETTE["c"])
+    for x in range(5, SIZE):  # the mountain the rope climbs
+        top = max(3, 18 - x)
+        f.fill_rect(x, top, 1, SIZE - top, "G")
+        if top < 7:  # snow only high up
+            f.fill_rect(x, top, 1, 7 - top, "S")
+    f.fill_rect(0, 13, SIZE, 3, "N")
+    f.fill_rect(13, 1, 3, 3, "T")  # top station
+    f.fill_rect(13, 1, 3, 1, "t")
+    f.fill_rect(0, 11, 3, 5, "T")  # valley station
+    f.fill_rect(0, 11, 3, 1, "t")
+    f.set(1, 13, "Z")
+    for x in range(2, 14):
+        f.set(x, cable_y(x), "K")
+    f.blit(CABIN, hx - 2, cable_y(hx))
+    return f
+
+
+def gondle() -> Piece:
+    """A cabin rides up, waits at the top, and the next one sets off below."""
+    stops = [2, 2, *range(2, 15), 14, 14]
+    return Piece("gondle", "Cable car", [gondola(x) for x in stops], hold=160)
+
+
+PIECES = [zug, wiezug, signal, viadukt, zugfront, gondle]

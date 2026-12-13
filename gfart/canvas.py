@@ -50,6 +50,43 @@ PALETTE: dict[str, RGB] = {
     "Z": (255, 200, 90),  # warm window light
 }
 
+# What each palette letter is called, for the simulator's tooltips and the AI
+# prompt in docs/ai-prompt.md (a test keeps that prompt in step).
+NAMES: dict[str, str] = {
+    "K": "black",
+    "W": "white",
+    "w": "light grey",
+    "G": "grey",
+    "g": "dark grey",
+    "q": "glass",
+    "R": "red",
+    "r": "dark red",
+    "V": "red wine",
+    "v": "dark red wine",
+    "P": "purple",
+    "p": "dark purple",
+    "L": "lilac",
+    "N": "green",
+    "n": "dark green",
+    "l": "light green",
+    "Y": "yellow",
+    "O": "orange",
+    "A": "amber",
+    "a": "dark amber",
+    "F": "cream",
+    "B": "blue",
+    "b": "night sky",
+    "c": "day sky",
+    "C": "pale blue",
+    "S": "snow",
+    "d": "snow at night",
+    "M": "brown",
+    "m": "dark brown",
+    "T": "stone",
+    "t": "dark stone",
+    "Z": "warm light",
+}
+
 TRANSPARENT = "."
 
 
