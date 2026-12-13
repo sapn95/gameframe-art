@@ -14,7 +14,10 @@ body:
     id: name
     attributes:
       label: Folder name
-      description: 1 to 8 characters, a-z, 0-9 or _. This is the folder on the card.
+      description: >-
+        1 to 8 characters, a-z, 0-9 or _, and neither of the first two may be
+        0. Names of the stock card's folders, such as coffee or star, are
+        taken. This is the folder on the card; the simulator checks it.
       placeholder: fondue
     validations:
       required: true

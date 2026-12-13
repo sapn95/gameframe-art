@@ -62,7 +62,7 @@
   const redoStack = [];
 
   function snapshot() {
-    return JSON.stringify({ ...work, current });
+    return JSON.stringify({ ...work, current, origin: origin ? origin.name : null });
   }
   function restore(text) {
     const s = JSON.parse(text);
@@ -76,6 +76,13 @@
       frames: s.frames,
     });
     current = Math.min(s.current, work.frames.length - 1);
+    origin = LIBRARY.find((p) => p.raw && p.name === s.origin) || null;
+  }
+  // After undo, redo or a reload: the restored state brings its own origin.
+  function restored() {
+    const kept = origin;
+    edited();
+    origin = kept;
   }
   function remember() {
     undoStack.push(snapshot());
@@ -118,14 +125,14 @@
     if (playing) stop();
     redoStack.push(snapshot());
     restore(undoStack.pop());
-    edited();
+    restored();
   }
   function redo() {
     if (!redoStack.length) return;
     if (playing) stop();
     undoStack.push(snapshot());
     restore(redoStack.pop());
-    edited();
+    restored();
   }
 
   let saveTimer = null;

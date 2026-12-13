@@ -80,8 +80,12 @@ def check(art: Path, path: Path = COLLECTIONS) -> list[str]:
     return errors
 
 
-def resolve(names: list[str], art: Path, path: Path = COLLECTIONS) -> set[str]:
-    """The folders a selection covers: collections and single folder names."""
+def resolve(names: list[str], art: Path, path: Path = COLLECTIONS, *, strict: bool = True) -> set[str]:
+    """The folders a selection covers: collections and single folder names.
+
+    strict=False skips names that no longer exist, for a selection the card
+    remembers: a piece deleted from the repository must still leave the card.
+    """
     known = load(art, path)
     folders = {p.name for p in art_folders(art)}
     selected: set[str] = set()
@@ -90,6 +94,6 @@ def resolve(names: list[str], art: Path, path: Path = COLLECTIONS) -> set[str]:
             selected.update(known[name].pieces)
         elif name in folders:
             selected.add(name)
-        else:
+        elif strict:
             raise ValueError(f"{name!r} is neither a collection nor a folder in art/; `gfart list` shows them")
     return selected & folders
