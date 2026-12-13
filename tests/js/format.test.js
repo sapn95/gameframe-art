@@ -147,3 +147,14 @@ test("folder names follow the firmware's rules", () => {
   assert.equal(PF.checkName("a0", DATA.stock).length, 1);
   assert.deepEqual(PF.checkName("heart", DATA.stock), ["taken by a folder on the stock LEDSEQ card"]);
 });
+
+test("prose around a fenced answer is ignored, still images keep their settings", () => {
+  const frame = Array(16).fill("................").join("\n");
+  const piece = PF.parse("Sure:\n```\n" + frame + "\n```\nEnjoy!", PALETTE);
+  assert.equal(piece.frames.length, 1);
+  const still = { frames: piece.frames, hold: 2000, loop: false, finish: true };
+  const back = PF.parse(PF.dump(still, PALETTE), PALETTE);
+  assert.deepEqual([back.hold, back.loop, back.finish], [2000, false, true]);
+  const many = { frames: Array(PF.MAX_FRAMES + 1).fill(piece.frames[0]) };
+  assert.throws(() => PF.dump(many, PALETTE), /at most/);
+});

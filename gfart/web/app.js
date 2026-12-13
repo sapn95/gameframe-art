@@ -385,9 +385,14 @@
     fn();
     edited();
   }
+  function room() {
+    if (work.frames.length < PF.MAX_FRAMES) return true;
+    flash(`${PF.MAX_FRAMES} frames is the most a piece can have.`);
+    return false;
+  }
   const ops = {
-    add: () => change(() => work.frames.splice(++current, 0, blank())),
-    dup: () => change(() => work.frames.splice(current + 1, 0, work.frames[current++].slice())),
+    add: () => room() && change(() => work.frames.splice(++current, 0, blank())),
+    dup: () => room() && change(() => work.frames.splice(current + 1, 0, work.frames[current++].slice())),
     del: () =>
       change(() => {
         if (work.frames.length === 1) work.frames[0] = blank();
@@ -439,7 +444,7 @@
 
   function warnings() {
     const out = [];
-    if (TAKEN.has(work.name) && !source) {
+    if (TAKEN.has(work.name) && !(source && source.name === work.name)) {
       out.push(`gameframe-art has a piece called ${work.name}; on the card yours would replace it.`);
     }
     work.frames.forEach((f, i) => {
@@ -700,6 +705,7 @@
       if (!confirmReplace()) return;
       load(piece, null);
       dirty = true;
+      unlink();
       save();
       list($("text-errors"), []);
       flash(`Loaded ${piece.frames.length} frame${piece.frames.length === 1 ? "" : "s"} from the text.`);
@@ -788,6 +794,8 @@
       $(key).addEventListener("input", () => {
         work[key] = key === "name" ? $(key).value.trim().toLowerCase() : $(key).value;
         dirty = true;
+        source = null;
+        unlink();
         save();
         render();
       });
@@ -895,7 +903,9 @@
     // A link such as .../#fondue opens that piece, also from a link on this page.
     window.addEventListener("hashchange", () => {
       const piece = LIBRARY.find((p) => "#" + p.name === location.hash);
-      if (piece && piece !== source && confirmReplace()) load(piece, piece);
+      if (!piece || piece === source) return;
+      if (confirmReplace()) load(piece, piece);
+      else unlink(); // keep the drawing, and a reload must bring it back
     });
   }
 

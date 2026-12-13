@@ -73,9 +73,15 @@
       }
     };
 
-    text.split(/\r?\n/).forEach((raw, i) => {
+    const lines = text.split(/\r?\n/);
+    // When the answer has code fences, only what is inside them counts.
+    const fenced = lines.some((l) => l.trim().startsWith("```"));
+    let inside = false;
+    lines.forEach((raw, i) => {
       const n = i + 1;
       const line = raw.trim();
+      if (line.startsWith("```")) inside = !inside;
+      else if (fenced && !inside) return undefined; // prose around a fenced answer
       // A 16-character line is a row even if it reads like "f111...".
       if (!line || line.startsWith("```") || (line.length !== SIZE && LABEL.test(line))) return endBlock();
       if (line.startsWith("#")) return undefined;
@@ -134,6 +140,9 @@
 
   /** The text of a piece; colours outside the palette go on a colors line. */
   function dump(piece, palette) {
+    if (piece.frames.length > MAX_FRAMES) {
+      throw new Error(`${piece.frames.length} frames; the text format takes ${MAX_FRAMES} at most`);
+    }
     const names = new Map([[0, "."]]);
     for (const [char, c] of Object.entries(palette)) if (!names.has(c)) names.set(c, char);
     const spare = [...SPARE].filter((c) => !has(palette, c));
@@ -156,11 +165,11 @@
     });
     const head = [];
     for (const key of ["name", "title", "theme"]) if (piece[key]) head.push(`${key}: ${piece[key]}`);
-    if (piece.frames.length > 1) {
-      head.push(`hold: ${piece.hold === null || piece.hold === undefined ? 100 : piece.hold}`);
-      head.push(`loop: ${piece.loop ? "true" : "false"}`);
-      if (piece.finish) head.push("finish: true");
-    }
+    const many = piece.frames.length > 1;
+    const hold = piece.hold === null || piece.hold === undefined ? null : piece.hold;
+    if (many || hold !== null) head.push(`hold: ${hold === null ? 100 : hold}`);
+    if (many || !piece.loop) head.push(`loop: ${piece.loop ? "true" : "false"}`);
+    if (piece.finish) head.push("finish: true");
     if (extra.size) head.push("colors: " + [...extra].map(([c, char]) => `${char}=#${hex(c)}`).join(" "));
     return head.join("\n") + "\n\n" + body.join("\n\n") + "\n";
   }
@@ -290,7 +299,7 @@
     return files;
   }
 
-  const api = { SIZE, TextArtError, parse, dump, bmp, configIni, crc32, zip, checkName, cardFiles };
+  const api = { SIZE, MAX_FRAMES, TextArtError, parse, dump, bmp, configIni, crc32, zip, checkName, cardFiles };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PieceFormat = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
