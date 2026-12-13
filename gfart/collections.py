@@ -40,20 +40,26 @@ def themes(art: Path) -> dict[str, list[str]]:
 def _read(path: Path) -> configparser.ConfigParser:
     parser = configparser.ConfigParser(interpolation=None)
     if path.exists():
-        parser.read_string(path.read_text(encoding="utf-8"))
+        try:
+            parser.read_string(path.read_text(encoding="utf-8"))
+        except configparser.Error as exc:
+            raise ValueError(f"{path.name} does not parse: {exc}") from None
     return parser
+
+
+def members(text: str) -> list[str]:
+    """The folder names of a pieces = line, split at commas and spaces."""
+    return [p for p in re.split(r"[\s,]+", text.strip()) if p]
 
 
 def load(art: Path, path: Path = COLLECTIONS) -> dict[str, Collection]:
     """The themes, then the sets of collections.ini, by name."""
     found = {theme: Collection(theme, THEMES[theme], folders, theme=True) for theme, folders in themes(art).items()}
-    for section in _read(path).sections():
-        entry = _read(path)[section]
+    parser = _read(path)  # one read: the file may change while we look
+    for section in parser.sections():
+        entry = parser[section]
         found.setdefault(
-            section,
-            Collection(
-                section, entry.get("title", section), re.split(r"[\s,]+", entry.get("pieces", "").strip()), False
-            ),
+            section, Collection(section, entry.get("title", section), members(entry.get("pieces", "")), False)
         )
     return found
 
@@ -62,8 +68,8 @@ def check(art: Path, path: Path = COLLECTIONS) -> list[str]:
     """What is wrong with collections.ini, one line per problem."""
     try:
         parser = _read(path)
-    except configparser.Error as exc:
-        return [f"collections.ini does not parse: {exc}"]
+    except ValueError as exc:
+        return [str(exc)]
     folders = {p.name for p in art_folders(art)}
     errors = []
     for section in parser.sections():
@@ -71,7 +77,10 @@ def check(art: Path, path: Path = COLLECTIONS) -> list[str]:
             errors.append(f"collections.ini: [{section}] must be a-z, 0-9 or _")
         if section in THEMES:
             errors.append(f"collections.ini: [{section}] is already a theme")
-        pieces = [p for p in re.split(r"[\s,]+", parser[section].get("pieces", "").strip()) if p]
+        if section in folders:
+            # --only pint must keep meaning the folder on cards that chose it.
+            errors.append(f"collections.ini: [{section}] is also a folder in art/; give the set another name")
+        pieces = members(parser[section].get("pieces", ""))
         if not pieces:
             errors.append(f"collections.ini: [{section}] lists no pieces")
         errors += [
@@ -90,6 +99,8 @@ def resolve(names: list[str], art: Path, path: Path = COLLECTIONS, *, strict: bo
     folders = {p.name for p in art_folders(art)}
     selected: set[str] = set()
     for name in names:
+        if name in known and name in folders and not known[name].theme:
+            raise ValueError(f"{name!r} is both a folder and a set in collections.ini; rename the set")
         if name in known:
             missing = [p for p in known[name].pieces if p not in folders]
             if strict and missing:

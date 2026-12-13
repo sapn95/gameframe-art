@@ -138,8 +138,9 @@ class _Reader:
             if key in SETTINGS:
                 self.end_block()
                 self.setting(n, key, match.group(2))
-            else:
+            elif " " not in match.group(2).strip():
                 self.errors.append(f"line {n}: unknown setting {match.group(1)!r}")
+            # else prose with a label, such as "Note: I used warm colours."
             return
         row = _row(line)
         known = {*PALETTE, *self.piece.colours, "."}

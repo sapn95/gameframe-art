@@ -172,3 +172,19 @@ test("review cases: colour lines, long holds, short remarks", () => {
   const short = ["R".repeat(15), ...Array(15).fill(".".repeat(16))].join("\n");
   assert.throws(() => PF.parse(short, PALETTE), /15 pixels/);
 });
+
+test("patchIni changes [animation] values and keeps every other line", () => {
+  const ini = "# pans\r\n[translate]\r\nmoveX = 16\r\n\r\n[animation]\r\nhold = 90\r\nloop = true\r\n\r\n";
+  assert.equal(
+    PF.patchIni(ini, { hold: "200", finish: "true" }),
+    "# pans\r\n[translate]\r\nmoveX = 16\r\n\r\n[animation]\r\nhold = 200\r\nloop = true\r\nfinish = true\r\n",
+  );
+  assert.equal(PF.patchIni("[translate]\nmoveX = 16\n", { loop: "false" }), "[translate]\nmoveX = 16\n\n[animation]\nloop = false\n");
+  assert.equal(PF.patchIni("", { hold: "120" }), "[animation]\nhold = 120\n");
+});
+
+test("a label in prose is no setting, a lone unknown key is", () => {
+  const frame = Array(16).fill("................").join("\n");
+  assert.equal(PF.parse("Note: I used warm colours.\n" + frame, PALETTE).frames.length, 1);
+  assert.throws(() => PF.parse("hodl: 200\n" + frame, PALETTE), /unknown setting 'hodl'/);
+});

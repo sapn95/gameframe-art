@@ -48,7 +48,7 @@
   let current = 0;
   let source = null; // the library piece shown, until the first edit
   // The gallery piece whose original card files still match the drawing:
-  // a rename or a new title keeps them, a pixel or setting edit does not.
+  // a rename, a new title or new settings keep them, a pixel edit does not.
   let origin = null;
   let dirty = false;
   let playing = false;
@@ -61,8 +61,21 @@
   const undoStack = [];
   const redoStack = [];
 
+  // A fingerprint of a gallery piece's original files (FNV-1a), so a saved
+  // drawing only gets them back while the site still has the same ones.
+  function rawId(piece) {
+    if (!piece.rawId) {
+      let h = 0x811c9dc5;
+      for (const [file, b64] of Object.entries(piece.raw).sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const text = file + "\n" + b64 + "\n";
+        for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+      }
+      piece.rawId = h.toString(16);
+    }
+    return piece.rawId;
+  }
   function snapshot() {
-    return JSON.stringify({ ...work, current, origin: origin ? origin.name : null });
+    return JSON.stringify({ ...work, current, origin: origin ? { name: origin.name, id: rawId(origin) } : null });
   }
   function restore(text) {
     const s = JSON.parse(text);
@@ -76,18 +89,16 @@
       frames: s.frames,
     });
     current = Math.min(s.current, work.frames.length - 1);
-    // Only while the gallery piece still has these pixels: the site may have
-    // changed it since the drawing was saved.
-    const candidate = LIBRARY.find((p) => p.raw && p.name === s.origin);
-    const same =
-      candidate &&
-      JSON.stringify(candidate.frames) === JSON.stringify(work.frames) &&
-      (candidate.hold ?? null) === work.hold &&
-      (candidate.loop !== false) === work.loop &&
-      !!candidate.finish === work.finish;
-    origin = same ? candidate : null;
+    // Only while the gallery piece still has the same files: the site may
+    // have changed them since the drawing was saved. Returns the name of a
+    // piece whose files changed, for a reload to say so.
+    const saved = s.origin && typeof s.origin === "object" ? s.origin : null;
+    const candidate = saved && LIBRARY.find((p) => p.raw && p.name === saved.name);
+    origin = candidate && rawId(candidate) === saved.id ? candidate : null;
+    return candidate && !origin ? candidate.name : null;
   }
-  // After undo, redo or a reload: the restored state brings its own origin.
+  // After undo, redo, a reload or a change of hold, loop or finish: the
+  // original files stay (their config.ini gets the new settings).
   function restored() {
     const kept = origin;
     edited();
@@ -191,7 +202,7 @@
     undoStack.length = 0;
     redoStack.length = 0;
     render();
-    if (work.frames.length > 1) play();
+    if (work.frames.length > 1 && !REDUCED) play(); // Play still starts it
   }
 
   function confirmReplace() {
@@ -657,7 +668,10 @@
     $("dl-set").disabled = count === 0;
     $("dl-set").textContent = count ? `Download ${count} piece${count === 1 ? "" : "s"} for the SD card` : "Download for the SD card";
     const names = [...chosen];
-    $("set-cmd").textContent = "uv run gfart sync /Volumes/GAMEFRAME" + (names.length ? " --only " + names.join(",") : "");
+    // Without a collection the command would sync the card's earlier choice
+    // or all of art/, not what the zip holds.
+    $("set-cmd").parentElement.hidden = !names.length;
+    $("set-cmd").textContent = "uv run gfart sync /Volumes/GAMEFRAME --only " + names.join(",");
     $("set-note").textContent = own ? `(gallery pieces only: ${work.name} is in the zip, not in gfart)` : "";
     const inSet = new Set(pieces.map((p) => p.name));
     document.querySelectorAll(".tile").forEach((t) => t.classList.toggle("out", chosen.size > 0 && !inSet.has(t.dataset.name)));
@@ -692,18 +706,30 @@
 
   // The card files of a piece: as drawn, or for a gallery piece larger than
   // the panel (one that pans) the original files, which the panel only crops.
-  function filesFor(piece, name) {
+  // settings: the drawing's hold, loop and finish, which may differ from the
+  // original's; config.ini then gets them and keeps everything else.
+  function filesFor(piece, name, settings) {
     if (!piece.raw) return PF.cardFiles(piece, name);
-    return Object.entries(piece.raw).map(([file, b64]) => ({
-      name: `${name}/${file}`,
-      data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)),
-    }));
+    const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const files = Object.entries(piece.raw).map(([file, b64]) => ({ name: `${name}/${file}`, data: bytes(b64) }));
+    const before = { hold: piece.hold ?? (piece.frames.length > 1 ? 100 : null), loop: piece.loop !== false, finish: !!piece.finish };
+    const changes = {};
+    for (const key of ["hold", "loop", "finish"]) {
+      if (settings && settings[key] !== null && settings[key] !== before[key]) changes[key] = String(settings[key]);
+    }
+    if (Object.keys(changes).length) {
+      const ini = files.find((f) => f.name === `${name}/config.ini`);
+      const text = PF.patchIni(ini ? new TextDecoder().decode(ini.data) : "", changes);
+      if (ini) ini.data = new TextEncoder().encode(text);
+      else files.push({ name: `${name}/config.ini`, data: new TextEncoder().encode(text) });
+    }
+    return files;
   }
 
   function downloadSet() {
     const pieces = chosenPieces();
     const files = pieces.flatMap((p) => filesFor(p, p.name));
-    if (!$("mine-row").hidden && $("mine").checked) files.push(...filesFor(origin || work, work.name));
+    if (!$("mine-row").hidden && $("mine").checked) files.push(...filesFor(origin || work, work.name, work));
     const label = [...chosen].join("-") || work.name;
     download(`gameframe-art-${label}.zip`, PF.zip(files), "application/zip");
     flash(`Downloaded ${files.filter((f) => f.name.endsWith("/0.bmp")).length} folders: unzip and copy them onto the card.`);
@@ -809,7 +835,7 @@
       remember();
       work.hold = v;
       $("hold").value = v;
-      edited();
+      restored();
     });
     $("brightness").addEventListener("input", () => {
       brightness = Number($("brightness").value) / 100;
@@ -894,12 +920,12 @@
       $(key).addEventListener("change", () => {
         remember();
         work[key] = $(key).checked;
-        edited();
+        restored();
       });
     }
     $("dl-zip").addEventListener("click", () => {
       if (!needName()) return;
-      download(`${work.name}.zip`, PF.zip(filesFor(origin || work, work.name)), "application/zip");
+      download(`${work.name}.zip`, PF.zip(filesFor(origin || work, work.name, work)), "application/zip");
       flash(`Downloaded ${work.name}.zip: unzip it and copy the folder onto the card.`);
     });
     $("dl-txt").addEventListener("click", () => {
@@ -992,12 +1018,16 @@
       load(wanted, wanted);
     } else if (saved) {
       try {
-        restore(saved);
+        const changed = restore(saved);
         dirty = true;
         render();
-        flash("Welcome back: this is the piece you were working on.");
+        flash(
+          "Welcome back: this is the piece you were working on." +
+            (changed ? ` The site's ${changed} has new files since, so a download is your drawing as shown.` : ""),
+        );
       } catch {
-        load(LIBRARY[0], LIBRARY[0]);
+        if (LIBRARY.length) load(LIBRARY[0], LIBRARY[0]);
+        else load({ frames: [blank()] }, null);
       }
     } else if (LIBRARY.length) {
       load(LIBRARY[0], LIBRARY[0]);

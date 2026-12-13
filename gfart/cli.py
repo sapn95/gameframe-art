@@ -64,6 +64,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
             if args.system_only:
                 stock = {"00system": stock["00system"]}
         only = [name for name in (args.only or "").replace(",", " ").split() if name]
+        if args.only is not None and not only:
+            raise sync.SyncError("--only needs at least one collection or folder name (gfart list shows them)")
         log = sync.sync(
             args.art,
             args.card,
@@ -172,10 +174,11 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="skip the mount point and file system checks")
     s.add_argument("--eject", action="store_true", help="eject the card afterwards (macOS)")
     s.add_argument("--adopt", action="store_true", help="take over card folders with the same name as ours")
-    s.add_argument(
+    choice = s.add_mutually_exclusive_group()
+    choice.add_argument(
         "--only", metavar="NAMES", help="only these collections or folders, e.g. winter,railway (the card remembers)"
     )
-    s.add_argument("--all", action="store_true", help="forget an earlier --only and sync everything")
+    choice.add_argument("--all", action="store_true", help="forget an earlier --only and sync everything")
     s.set_defaults(func=cmd_sync)
 
     s = sub.add_parser("format", help="erase a card to FAT32 (macOS; asks for --confirm)")
