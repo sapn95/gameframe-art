@@ -9,4 +9,8 @@ anything. Credit line: "gameframe-art by Sebastian Winterberger, CC BY 4.0".
 Folders added by other contributors carry the license stated in their
 credits.txt; without one, they are under CC BY 4.0 as well.
 
+Not covered: the SBB logo in the sbb folder (and in gfart/pieces/railway.py and
+docs/preview/sbb.gif) is a registered trademark of SBB AG, Swiss Federal
+Railways. This license grants no rights to it; SBB's rules for its logo apply.
+
 The code is under the MIT License (see LICENSE).

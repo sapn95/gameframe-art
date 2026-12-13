@@ -23,7 +23,7 @@ def test_parse_reads_settings_colours_and_frames():
     text = "\n".join(
         [
             "title: Test",
-            "theme: alp",
+            "theme: alps",
             "hold: 150",
             "loop: no",
             "finish: yes",
@@ -35,7 +35,7 @@ def test_parse_reads_settings_colours_and_frames():
         ]
     )
     piece = textart.parse(text)
-    assert (piece.title, piece.theme, piece.hold, piece.loop, piece.finish) == ("Test", "alp", 150, False, True)
+    assert (piece.title, piece.theme, piece.hold, piece.loop, piece.finish) == ("Test", "alps", 150, False, True)
     assert piece.colours == {"1": (0x11, 0x22, 0x33), "2": (0xAB, 0xCD, 0xEF)}
     assert piece.frames[0].get(15, 0) == PALETTE["R"]
     assert piece.frames[1].get(1, 1) == (0xAB, 0xCD, 0xEF)
@@ -181,18 +181,18 @@ def test_site_carries_every_folder(tmp_path):
     art = tmp_path / "art"
     build.build(art)
     (art / "mine").mkdir()
-    (art / "mine" / "0.bmp").write_bytes((art / "zug" / "0.bmp").read_bytes())
+    (art / "mine" / "0.bmp").write_bytes((art / "train" / "0.bmp").read_bytes())
     (art / "empty").mkdir()
     html = site.page(art)
     assert "/*" + "DATA*/" not in html
     raw = re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.DOTALL).group(1)
     data = json.loads(raw)
     names = [p["name"] for p in data["pieces"]]
-    assert names[0] == "zug" and "mine" in names and "empty" not in names
+    assert names[0] == "train" and "mine" in names and "empty" not in names
     mine = next(p for p in data["pieces"] if p["name"] == "mine")
     assert (mine["theme"], mine["title"], mine["hold"]) == ("more", "mine", None)
-    zug = next(p for p in data["pieces"] if p["name"] == "zug")
-    assert (zug["hold"], zug["finish"], len(zug["frames"]), zug["width"]) == (70, True, 64, 1)
+    train = next(p for p in data["pieces"] if p["name"] == "train")
+    assert (train["hold"], train["finish"], len(train["frames"]), train["width"]) == (70, True, 64, 1)
     assert "heart" in data["stock"] and data["themes"] == THEMES
 
 
@@ -239,10 +239,10 @@ def test_cli_site_and_animation_settings(tmp_path, capsys):
     assert cli.main(["--art", str(art), "site", "--out", str(tmp_path / "out")]) == 0
     assert (tmp_path / "out" / "index.html").stat().st_size > 10000
     assert "open it in a browser" in capsys.readouterr().out
-    assert layout.animation(art / "zug") == {"hold": 70, "loop": True, "finish": True}
-    assert layout.animation(art / "baum" / "nothing") == {}
-    (art / "zug" / "config.ini").write_text("[translate]\nmovex = 1\n")
-    assert layout.animation(art / "zug") == {}
+    assert layout.animation(art / "train") == {"hold": 70, "loop": True, "finish": True}
+    assert layout.animation(art / "tree" / "nothing") == {}
+    (art / "train" / "config.ini").write_text("[translate]\nmovex = 1\n")
+    assert layout.animation(art / "train") == {}
 
 
 def test_collections_themes_sets_and_checks(tmp_path, capsys):
@@ -252,27 +252,27 @@ def test_collections_themes_sets_and_checks(tmp_path, capsys):
     build.build(art)
     (art / "mine").mkdir()
     found = collections.load(art)
-    assert found["bahn"].theme and found["bahn"].pieces[0] == "zug"
+    assert found["railway"].theme and found["railway"].pieces[0] == "train"
     assert "mine" in found["more"].pieces
     assert not found["winter"].theme and "fondue" in found["winter"].pieces
     assert collections.check(art) == []
-    assert collections.resolve(["apero", "zug"], art) >= {"wyglas", "fondue", "zug"}
+    assert collections.resolve(["apero", "train"], art) >= {"wineglas", "fondue", "train"}
 
     bad = tmp_path / "c.ini"
-    bad.write_text("[bahn]\npieces = zug\n[Bad-Name]\npieces = nothing\n[empty]\ntitle = Empty\n")
+    bad.write_text("[railway]\npieces = train\n[Bad-Name]\npieces = nothing\n[empty]\ntitle = Empty\n")
     errors = collections.check(art, bad)
-    assert "collections.ini: [bahn] is already a theme" in errors
+    assert "collections.ini: [railway] is already a theme" in errors
     assert "collections.ini: [Bad-Name] must be a-z, 0-9 or _" in errors
     assert "collections.ini: [Bad-Name] names 'nothing', which art/ does not have" in errors
     assert "collections.ini: [empty] lists no pieces" in errors
-    assert collections.load(art, bad)["bahn"].theme  # a theme wins over a set of the same name
+    assert collections.load(art, bad)["railway"].theme  # a theme wins over a set of the same name
     bad.write_text("pieces = no section\n")
     assert collections.check(art, bad)[0].startswith("collections.ini does not parse")
     assert collections.load(art, tmp_path / "missing.ini").keys() == collections.themes(art).keys()
 
     assert cli.main(["--art", str(art), "list"]) == 0
     out = capsys.readouterr().out
-    assert "winter     set   Winter" in out and "bahn       theme Railway" in out
+    assert "winter     set   Winter" in out and "railway    theme Railway" in out
 
 
 def test_check_reports_collection_problems(tmp_path, monkeypatch, capsys):
@@ -293,7 +293,7 @@ def test_site_lists_the_collections(tmp_path):
     build.build(art)
     data = site.data(art)
     names = [c["name"] for c in data["collections"]]
-    assert names[:2] == ["bahn", "alp"] and "winter" in names
+    assert names[:2] == ["railway", "alps"] and "winter" in names
 
 
 def test_a_full_row_that_reads_like_a_label_stays_a_row():
@@ -341,8 +341,8 @@ def test_site_keeps_the_files_of_images_that_pan(tmp_path):
     assert base64.b64decode(wide["raw"]["0.bmp"]) == data
     assert set(wide["raw"]) == {"0.bmp", "config.ini"}
     build.build(art)
-    zug = next(p for p in site.data(art)["pieces"] if p["name"] == "zug")
-    assert "raw" not in zug
+    train = next(p for p in site.data(art)["pieces"] if p["name"] == "train")
+    assert "raw" not in train
 
 
 def test_text_piece_file_names_follow_the_folder_rules(tmp_path):
@@ -378,26 +378,26 @@ def test_a_backtick_cannot_name_a_colour():
 def test_site_keeps_credits_and_the_settings_of_a_still(tmp_path):
     art = tmp_path / "art"
     build.build(art)
-    for name in ("zug", "kafi"):
+    for name in ("train", "cafe"):
         (art / name / "credits.txt").write_text("Drawn by someone\n")
     still = art / "stern"
     still.mkdir()
-    shutil.copy(art / "zug" / "0.bmp", still / "0.bmp")
+    shutil.copy(art / "train" / "0.bmp", still / "0.bmp")
     (still / "config.ini").write_text("[animation]\nhold = 2000\n")
     pieces = {p["name"]: p for p in site.data(art)["pieces"]}
-    assert "credits.txt" in pieces["zug"]["raw"] and len(pieces["zug"]["raw"]) == 66
+    assert "credits.txt" in pieces["train"]["raw"] and len(pieces["train"]["raw"]) == 66
     assert set(pieces["stern"]["raw"]) == {"0.bmp", "config.ini"}
-    assert "raw" not in pieces["chue"]
+    assert "raw" not in pieces["cow"]
 
 
 def test_site_keeps_the_files_of_animations_that_pan(tmp_path):
     art = tmp_path / "art"
     build.build(art)
-    (art / "zug" / "config.ini").write_text("[animation]\nhold = 70\n[translate]\nmoveX = 1\n")
-    (art / "kafi" / "config.ini").write_text("[animation]\nhold = 260\nloop = true\n")
+    (art / "train" / "config.ini").write_text("[animation]\nhold = 70\n[translate]\nmoveX = 1\n")
+    (art / "cafe" / "config.ini").write_text("[animation]\nhold = 260\nloop = true\n")
     pieces = {p["name"]: p for p in site.data(art)["pieces"]}
-    assert "config.ini" in pieces["zug"]["raw"]
-    assert "raw" not in pieces["kafi"]
+    assert "config.ini" in pieces["train"]["raw"]
+    assert "raw" not in pieces["cafe"]
 
 
 def test_parser_review_cases():
@@ -417,10 +417,10 @@ def test_collections_refuse_a_set_with_missing_pieces(tmp_path):
     art = tmp_path / "art"
     build.build(art)
     sets = tmp_path / "c.ini"
-    sets.write_text("[typo]\npieces = zug, schneemaa\n")
-    with pytest.raises(ValueError, match="collection 'typo' names schneemaa"):
+    sets.write_text("[typo]\npieces = train, snowmann\n")
+    with pytest.raises(ValueError, match="collection 'typo' names snowmann"):
         collections.resolve(["typo"], art, sets)
-    assert collections.resolve(["typo"], art, sets, strict=False) == {"zug"}
+    assert collections.resolve(["typo"], art, sets, strict=False) == {"train"}
 
 
 def test_site_leaves_no_less_than_sign_in_the_data(tmp_path, monkeypatch):
@@ -429,7 +429,7 @@ def test_site_leaves_no_less_than_sign_in_the_data(tmp_path, monkeypatch):
     art = tmp_path / "art"
     build.build(art)
     sets = tmp_path / "c.ini"
-    sets.write_text("[odd]\ntitle = <!-- <script>\npieces = zug\n")
+    sets.write_text("[odd]\ntitle = <!-- <script>\npieces = train\n")
     monkeypatch.setattr(collections, "COLLECTIONS", sets)
     monkeypatch.setattr(collections.load, "__defaults__", (sets,))
     html = site.page(art)

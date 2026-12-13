@@ -173,7 +173,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--eject", action="store_true", help="eject the card afterwards (macOS)")
     s.add_argument("--adopt", action="store_true", help="take over card folders with the same name as ours")
     s.add_argument(
-        "--only", metavar="NAMES", help="only these collections or folders, e.g. winter,bahn (the card remembers)"
+        "--only", metavar="NAMES", help="only these collections or folders, e.g. winter,railway (the card remembers)"
     )
     s.add_argument("--all", action="store_true", help="forget an earlier --only and sync everything")
     s.set_defaults(func=cmd_sync)

@@ -1,6 +1,6 @@
 """Collections: named sets of pieces that go on a card together.
 
-Every theme is a collection (bahn, alp, ...). collections.ini at the top of
+Every theme is a collection (railway, alps, ...). collections.ini at the top of
 the repository adds sets that mix themes, such as winter. `gfart sync --only`
 and the simulator take either kind, and single folder names too.
 """

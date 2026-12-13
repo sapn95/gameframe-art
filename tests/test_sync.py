@@ -38,12 +38,12 @@ def test_first_sync_copies_everything_and_cleans_mac_litter(art, card):
     (card / "00system" / "._logo.bmp").write_bytes(b"x")
     (card / "mine").mkdir()
     log = sync.sync(art, card, force=True)
-    assert (card / "zug" / "0.bmp").read_bytes() == (art / "zug" / "0.bmp").read_bytes()
+    assert (card / "train" / "0.bmp").read_bytes() == (art / "train" / "0.bmp").read_bytes()
     assert not (card / ".fseventsd").exists()
     assert not (card / "00system" / "._logo.bmp").exists()
     assert (card / sync.NO_INDEX).exists()
     assert (card / "mine").is_dir()
-    assert "zug" in (card / sync.MANIFEST).read_text().split()
+    assert "train" in (card / sync.MANIFEST).read_text().split()
     assert any(line.startswith("copy") for line in log)
 
 
@@ -54,18 +54,18 @@ def test_second_sync_is_a_no_op(art, card):
 
 def test_sync_updates_prunes_and_removes_deleted_folders(art, card):
     sync.sync(art, card, force=True)
-    (card / "zug" / "0.bmp").write_bytes(b"old")
-    (card / "zug" / "99.bmp").write_bytes(b"stale")
-    (card / "zug" / "sub").mkdir()
+    (card / "train" / "0.bmp").write_bytes(b"old")
+    (card / "train" / "99.bmp").write_bytes(b"stale")
+    (card / "train" / "sub").mkdir()
     import shutil
 
-    shutil.rmtree(art / "baum")
+    shutil.rmtree(art / "tree")
     log = sync.sync(art, card, force=True)
-    assert "copy   zug/0.bmp" in log
-    assert "remove zug/99.bmp" in log
-    assert "remove zug/sub" in log
-    assert not (card / "baum").exists()
-    assert "baum" not in (card / sync.MANIFEST).read_text()
+    assert "copy   train/0.bmp" in log
+    assert "remove train/99.bmp" in log
+    assert "remove train/sub" in log
+    assert not (card / "tree").exists()
+    assert "tree" not in (card / sync.MANIFEST).read_text()
 
 
 def test_manifest_cannot_point_the_delete_elsewhere(art, card):
@@ -78,7 +78,7 @@ def test_manifest_cannot_point_the_delete_elsewhere(art, card):
 def test_dry_run_changes_nothing(art, card):
     log = sync.sync(art, card, force=True, dry_run=True)
     assert log
-    assert not (card / "zug").exists()
+    assert not (card / "train").exists()
     assert not (card / sync.MANIFEST).exists()
 
 
@@ -90,7 +90,7 @@ def test_preflight_refusals(art, card, tmp_path):
     with pytest.raises(sync.SyncError, match="00system"):
         sync.sync(art, tmp_path / "art", force=True)
     with pytest.raises(sync.SyncError, match="stock card"):
-        sync.sync(art, card, force=True, stock={"zug": tmp_path})
+        sync.sync(art, card, force=True, stock={"train": tmp_path})
     (art / "bad").mkdir()
     with pytest.raises(sync.SyncError, match="bad"):
         sync.sync(art, card, force=True)
@@ -261,7 +261,7 @@ def test_cli_end_to_end(tmp_path, art, card):
     image = tmp_path / "pic.png"
     Image.new("RGB", (16, 16), (1, 2, 3)).save(image)
     assert cli.main(["--art", str(art), "import", str(image), "mine"]) == 0
-    assert cli.main(["--art", str(art), "import", str(image), "zug"]) == 1
+    assert cli.main(["--art", str(art), "import", str(image), "train"]) == 1
     assert cli.main(["--art", str(art), "import", str(image), "far_too_long"]) == 1
 
     assert cli.main(["--art", str(art), "sync", str(card), "--force", "--dry-run"]) == 0
@@ -271,9 +271,9 @@ def test_cli_end_to_end(tmp_path, art, card):
 
     out = tmp_path / "preview"
     assert cli.main(["--art", str(art), "preview", "--out", str(out)]) == 0
-    assert (out / "zug.gif").exists()
+    assert (out / "train.gif").exists()
 
-    (art / "zug" / "0.bmp").write_bytes(b"x")
+    (art / "train" / "0.bmp").write_bytes(b"x")
     assert cli.main(["--art", str(art), "check"]) == 1
     assert cli.main(["--art", str(art), "build", "--check"]) == 1
 
@@ -305,21 +305,21 @@ def test_cache_follows_xdg(monkeypatch, tmp_path):
 
 
 def test_sync_refuses_foreign_folder_with_our_name_unless_adopted(art, card):
-    (card / "zug").mkdir()
-    (card / "zug" / "0.bmp").write_bytes(b"my own drawing")
-    with pytest.raises(sync.SyncError, match="did not create: zug"):
+    (card / "train").mkdir()
+    (card / "train" / "0.bmp").write_bytes(b"my own drawing")
+    with pytest.raises(sync.SyncError, match="did not create: train"):
         sync.sync(art, card, force=True)
-    assert (card / "zug" / "0.bmp").read_bytes() == b"my own drawing"
+    assert (card / "train" / "0.bmp").read_bytes() == b"my own drawing"
     sync.sync(art, card, force=True, adopt=True)
-    assert (card / "zug" / "0.bmp").read_bytes() == (art / "zug" / "0.bmp").read_bytes()
+    assert (card / "train" / "0.bmp").read_bytes() == (art / "train" / "0.bmp").read_bytes()
 
 
 def test_sync_compares_names_like_fat_does(art, card):
     sync.sync(art, card, force=True)
-    upper = card / "zug" / "0.BMP"
-    (card / "zug" / "0.bmp").rename(upper)
+    upper = card / "train" / "0.BMP"
+    (card / "train" / "0.bmp").rename(upper)
     sync.sync(art, card, force=True)
-    names = {p.name.casefold() for p in (card / "zug").iterdir()}
+    names = {p.name.casefold() for p in (card / "train").iterdir()}
     assert "0.bmp" in names
 
 
@@ -351,7 +351,7 @@ def test_interrupted_sync_can_be_repeated(art, card, monkeypatch):
 
     def flaky(src, dst, dry_run, log, label):
         calls.append(label)
-        if label == "prost":
+        if label == "cheers":
             raise OSError("card pulled")
         real(src, dst, dry_run, log, label)
 
@@ -360,17 +360,17 @@ def test_interrupted_sync_can_be_repeated(art, card, monkeypatch):
         sync.sync(art, card, force=True)
     monkeypatch.setattr(sync, "_copy_tree", real)
     sync.sync(art, card, force=True)
-    assert (card / "prost" / "0.bmp").exists()
+    assert (card / "cheers" / "0.bmp").exists()
 
 
 def test_case_variants_are_replaced_on_case_sensitive_folders(art, card, monkeypatch):
     sync.sync(art, card, force=True)
-    folder = card / "zug"
+    folder = card / "train"
     data = (folder / "0.bmp").read_bytes()
     (folder / "0.bmp").unlink()
     (folder / "0.BMP").write_bytes(data)
     log = sync.sync(art, card, force=True)
-    assert "remove zug/0.BMP" in log
+    assert "remove train/0.BMP" in log
     assert [p.name for p in folder.iterdir() if p.name.casefold() == "0.bmp"] == ["0.bmp"]
 
 
@@ -399,10 +399,10 @@ def test_import_overwrite_keeps_credits(tmp_path):
 
 def test_sync_replaces_entries_of_the_wrong_type(art, card):
     sync.sync(art, card, force=True)
-    (card / "zug" / "0.bmp").unlink()
-    (card / "zug" / "0.bmp").mkdir()
+    (card / "train" / "0.bmp").unlink()
+    (card / "train" / "0.bmp").mkdir()
     sync.sync(art, card, force=True)
-    assert (card / "zug" / "0.bmp").is_file()
+    assert (card / "train" / "0.bmp").is_file()
 
 
 def test_stock_zip_needs_00system(tmp_path):
@@ -445,25 +445,25 @@ def test_import_restores_the_old_frames_when_the_swap_fails(tmp_path, monkeypatc
 
 
 def test_only_syncs_the_chosen_collections_and_the_card_remembers(art, card, capsys):
-    sync.sync(art, card, force=True, only=["silvester", "kafi"])
+    sync.sync(art, card, force=True, only=["newyear", "cafe"])
     on_card = {p.name for p in card.iterdir() if p.is_dir()} - {"00system"}
-    assert on_card == {"fuerwerk", "kafi"}
-    assert sync.selection(card) == ["silvester", "kafi"]
-    assert (card / sync.MANIFEST).read_text().startswith("# only: silvester kafi\n")
+    assert on_card == {"rockets", "cafe"}
+    assert sync.selection(card) == ["newyear", "cafe"]
+    assert (card / sync.MANIFEST).read_text().startswith("# only: newyear cafe\n")
 
     # The next plain sync keeps to the choice; a new choice prunes the rest.
     assert sync.sync(art, card, force=True) == []
-    log = sync.sync(art, card, force=True, only=["alp"])
-    assert "remove fuerwerk/ (not in the chosen collections)" in log
-    assert {p.name for p in card.iterdir() if p.is_dir()} - {"00system"} == {"chue", "alpeglue"}
+    log = sync.sync(art, card, force=True, only=["alps"])
+    assert "remove rockets/ (not in the chosen collections)" in log
+    assert {p.name for p in card.iterdir() if p.is_dir()} - {"00system"} == {"cow", "alpglow"}
 
     # --all forgets the choice.
     sync.sync(art, card, force=True, everything=True)
     assert sync.selection(card) is None
-    assert (card / "zug").is_dir() and (card / "chue").is_dir()
+    assert (card / "train").is_dir() and (card / "cow").is_dir()
 
-    assert cli.main(["--art", str(art), "sync", str(card), "--force", "--only", "winter, bahn"]) == 0
-    assert "on the card: winter bahn" in capsys.readouterr().out
+    assert cli.main(["--art", str(art), "sync", str(card), "--force", "--only", "winter, railway"]) == 0
+    assert "on the card: winter railway" in capsys.readouterr().out
     assert cli.main(["--art", str(art), "sync", str(card), "--force", "--all"]) == 0
     assert "on the card: all of art/" in capsys.readouterr().out
 
@@ -474,22 +474,22 @@ def test_only_refuses_unknown_names(art, card):
 
 
 def test_old_manifests_without_a_selection_still_read(art, card):
-    (card / sync.MANIFEST).write_text("zug\nkafi\n")
-    assert sync._owned(card) == {"zug", "kafi"}
+    (card / sync.MANIFEST).write_text("train\ncafe\n")
+    assert sync._owned(card) == {"train", "cafe"}
     assert sync.selection(card) is None
-    (card / sync.MANIFEST).write_text("# only:\nzug\n")
+    (card / sync.MANIFEST).write_text("# only:\ntrain\n")
     assert sync.selection(card) is None
 
 
 def test_a_remembered_piece_deleted_from_the_repository_leaves_the_card(art, card):
-    sync.sync(art, card, force=True, only=["kafi", "silvester"])
-    shutil.rmtree(art / "kafi")
+    sync.sync(art, card, force=True, only=["cafe", "newyear"])
+    shutil.rmtree(art / "cafe")
     log = sync.sync(art, card, force=True)
-    assert "remove kafi/ (no longer in the repository)" in log
-    assert {p.name for p in card.iterdir() if p.is_dir()} - {"00system"} == {"fuerwerk"}
-    assert sync.selection(card) == ["kafi", "silvester"]
-    with pytest.raises(ValueError, match="'kafi' is neither"):
-        sync.sync(art, card, force=True, only=["kafi"])
+    assert "remove cafe/ (no longer in the repository)" in log
+    assert {p.name for p in card.iterdir() if p.is_dir()} - {"00system"} == {"rockets"}
+    assert sync.selection(card) == ["cafe", "newyear"]
+    with pytest.raises(ValueError, match="'cafe' is neither"):
+        sync.sync(art, card, force=True, only=["cafe"])
 
 
 def test_system_only_takes_just_00system_from_the_stock_card(art, card, tmp_path, monkeypatch, capsys):
@@ -500,10 +500,20 @@ def test_system_only_takes_just_00system_from_the_stock_card(art, card, tmp_path
     monkeypatch.setattr(sync, "fetch_stock", lambda version, cache: Path("unused.zip"))
     monkeypatch.setattr(sync, "extract_stock", lambda archive, dest: {p.name: p for p in sorted(stock.iterdir())})
     shutil.rmtree(card / "00system")
-    argv = ["--art", str(art), "sync", str(card), "--force", "--stock", "v2", "--system-only", "--only", "bahn"]
+    argv = ["--art", str(art), "sync", str(card), "--force", "--stock", "v2", "--system-only", "--only", "railway"]
     assert cli.main(argv) == 0
     assert (card / "00system" / "0.bmp").exists()
     assert not (card / "mario").exists()
-    assert (card / "gotthard").is_dir() and not (card / "chlaus").exists()
+    assert (card / "tunnels").is_dir() and not (card / "nicholas").exists()
     assert cli.main(["--art", str(art), "sync", str(card), "--force", "--system-only"]) == 1
     assert "--system-only picks from the stock card" in capsys.readouterr().err
+
+
+def test_a_remembered_choice_that_no_longer_exists_does_not_clear_the_card(art, card):
+    sync.sync(art, card, force=True, only=["cafe"])
+    (card / sync.MANIFEST).write_text("# only: bahn wienacht\ncafe\n")  # names from before the rename
+    with pytest.raises(sync.SyncError, match="none of that exists any more"):
+        sync.sync(art, card, force=True)
+    assert (card / "cafe").is_dir()
+    sync.sync(art, card, force=True, only=["railway"])
+    assert (card / "train").is_dir() and not (card / "cafe").exists()

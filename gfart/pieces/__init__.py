@@ -20,12 +20,12 @@ TEXT_PIECES = Path(__file__).resolve().parents[2] / "pieces"
 
 # Theme slugs and the headings they get in the README and the simulator.
 THEMES = {
-    "bahn": "Railway",
-    "alp": "Alps",
-    "wy": "Wine",
-    "bier": "Beer",
-    "wienacht": "Christmas",
-    "silvester": "New Year",
+    "railway": "Railway",
+    "alps": "Alps",
+    "wine": "Wine",
+    "beer": "Beer",
+    "christmas": "Christmas",
+    "newyear": "New Year",
     "more": "More",
 }
 
@@ -79,10 +79,10 @@ def text_pieces(folder: Path = TEXT_PIECES) -> list[Piece]:
 
 
 def all_pieces(text: Path = TEXT_PIECES) -> list[Piece]:
-    from . import alp, bahn, bier, silvester, wienacht, wy
+    from . import alps, beer, christmas, more, newyear, railway, wine
 
     pieces: list[Piece] = []
-    for module in (bahn, alp, wy, bier, wienacht, silvester):
+    for module in (railway, alps, wine, beer, christmas, newyear, more):
         theme = module.__name__.rsplit(".", 1)[-1]
         for make in module.PIECES:
             piece = make()
