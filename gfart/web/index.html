@@ -38,6 +38,17 @@
     </div>
 
     <div class="tab" id="tab-gallery" role="tabpanel" aria-labelledby="t-gallery">
+      <div class="collect">
+        <h3>Put together a card</h3>
+        <p class="muted">Pick one collection or several. The download holds every piece in them, one folder each, ready to copy onto the card.</p>
+        <div id="collections" class="chips" role="group" aria-label="Collections"></div>
+        <label class="check" id="mine-row" hidden><input type="checkbox" id="mine"> and my own piece, <code id="mine-name"></code></label>
+        <div class="row">
+          <button type="button" id="dl-set" class="primary" disabled>Download for the SD card</button>
+          <button type="button" id="clear-set">Clear</button>
+        </div>
+        <p class="hint">With gfart: <code id="set-cmd">uv run gfart sync /Volumes/GAMEFRAME</code></p>
+      </div>
       <p>Click a piece to play it. Then change it in <b>Draw</b>, or start your own from scratch.</p>
       <div id="gallery"></div>
     </div>

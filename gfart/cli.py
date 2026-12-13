@@ -43,7 +43,12 @@ def cmd_check(args: argparse.Namespace) -> int:
     stale = build.build(args.art, check=True)
     for line in stale:
         print(f"FAIL generated file out of date: {line}")
-    if failed or stale:
+    from . import collections
+
+    sets = collections.check(args.art)
+    for line in sets:
+        print(f"FAIL {line}")
+    if failed or stale or sets:
         return 1
     return 0
 
@@ -54,10 +59,27 @@ def cmd_sync(args: argparse.Namespace) -> int:
         if args.stock:
             archive = sync.fetch_stock(args.stock, _cache())
             stock = sync.extract_stock(archive, Path(tmp))
-        log = sync.sync(args.art, args.card, stock=stock, dry_run=args.dry_run, force=args.force, adopt=args.adopt)
+        only = [name for name in (args.only or "").replace(",", " ").split() if name]
+        log = sync.sync(
+            args.art,
+            args.card,
+            stock=stock,
+            dry_run=args.dry_run,
+            force=args.force,
+            adopt=args.adopt,
+            only=only or None,
+            everything=args.all,
+        )
     for line in log:
         print(line)
     print(("would change" if args.dry_run else "changed") + f" {len(log)} item(s) on {args.card}")
+    if not args.dry_run:
+        chosen = sync.selection(args.card)
+        print(
+            f"on the card: {' '.join(chosen)} (gfart sync --all for everything)"
+            if chosen
+            else "on the card: all of art/"
+        )
     if args.eject and not args.dry_run:
         sync.eject(args.card)
         print("ejected; the card can go into the frame")
@@ -104,6 +126,16 @@ def cmd_preview(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_list(args: argparse.Namespace) -> int:
+    from . import collections
+
+    for c in collections.load(args.art).values():
+        kind = "theme" if c.theme else "set"
+        print(f"{c.name:10} {kind:5} {c.title}")
+        print(f"{'':16} {' '.join(c.pieces)}")
+    return 0
+
+
 def cmd_site(args: argparse.Namespace) -> int:
     from . import site
 
@@ -133,6 +165,10 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="skip the mount point and file system checks")
     s.add_argument("--eject", action="store_true", help="eject the card afterwards (macOS)")
     s.add_argument("--adopt", action="store_true", help="take over card folders with the same name as ours")
+    s.add_argument(
+        "--only", metavar="NAMES", help="only these collections or folders, e.g. winter,bahn (the card remembers)"
+    )
+    s.add_argument("--all", action="store_true", help="forget an earlier --only and sync everything")
     s.set_defaults(func=cmd_sync)
 
     s = sub.add_parser("format", help="erase a card to FAT32 (macOS; asks for --confirm)")
@@ -147,6 +183,9 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--hold", type=int, help="milliseconds per frame (default: from the GIF)")
     s.add_argument("--overwrite", action="store_true")
     s.set_defaults(func=cmd_import)
+
+    s = sub.add_parser("list", help="show the collections (themes and sets) and their pieces")
+    s.set_defaults(func=cmd_list)
 
     s = sub.add_parser("site", help="build the simulator, one HTML page with every piece in it")
     s.add_argument("--out", type=Path, default=REPO / "_site")

@@ -242,3 +242,54 @@ def test_cli_site_and_animation_settings(tmp_path, capsys):
     assert layout.animation(art / "baum" / "nothing") == {}
     (art / "zug" / "config.ini").write_text("[translate]\nmovex = 1\n")
     assert layout.animation(art / "zug") == {}
+
+
+def test_collections_themes_sets_and_checks(tmp_path, capsys):
+    from gfart import collections
+
+    art = tmp_path / "art"
+    build.build(art)
+    (art / "mine").mkdir()
+    found = collections.load(art)
+    assert found["bahn"].theme and found["bahn"].pieces[0] == "zug"
+    assert "mine" in found["more"].pieces
+    assert not found["winter"].theme and "fondue" in found["winter"].pieces
+    assert collections.check(art) == []
+    assert collections.resolve(["apero", "zug"], art) >= {"wyglas", "fondue", "zug"}
+
+    bad = tmp_path / "c.ini"
+    bad.write_text("[bahn]\npieces = zug\n[Bad-Name]\npieces = nothing\n[empty]\ntitle = Empty\n")
+    errors = collections.check(art, bad)
+    assert "collections.ini: [bahn] is already a theme" in errors
+    assert "collections.ini: [Bad-Name] must be a-z, 0-9 or _" in errors
+    assert "collections.ini: [Bad-Name] names 'nothing', which art/ does not have" in errors
+    assert "collections.ini: [empty] lists no pieces" in errors
+    assert collections.load(art, bad)["bahn"].theme  # a theme wins over a set of the same name
+    bad.write_text("pieces = no section\n")
+    assert collections.check(art, bad)[0].startswith("collections.ini does not parse")
+    assert collections.load(art, tmp_path / "missing.ini").keys() == collections.themes(art).keys()
+
+    assert cli.main(["--art", str(art), "list"]) == 0
+    out = capsys.readouterr().out
+    assert "winter     set   Winter" in out and "bahn       theme Railway" in out
+
+
+def test_check_reports_collection_problems(tmp_path, monkeypatch, capsys):
+    from gfart import collections
+
+    art = tmp_path / "art"
+    build.build(art)
+    bad = tmp_path / "c.ini"
+    bad.write_text("[x]\npieces = nothing\n")
+    monkeypatch.setattr(collections, "COLLECTIONS", bad)
+    monkeypatch.setattr(collections.check, "__defaults__", (bad,))
+    assert cli.main(["--art", str(art), "check"]) == 1
+    assert "FAIL collections.ini: [x] names 'nothing'" in capsys.readouterr().out
+
+
+def test_site_lists_the_collections(tmp_path):
+    art = tmp_path / "art"
+    build.build(art)
+    data = site.data(art)
+    names = [c["name"] for c in data["collections"]]
+    assert names[:2] == ["bahn", "alp"] and "winter" in names

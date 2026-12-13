@@ -441,3 +441,40 @@ def test_import_restores_the_old_frames_when_the_swap_fails(tmp_path, monkeypatc
     monkeypatch.setattr(Path, "replace", real)
     assert sorted(p.name for p in folder.iterdir()) == ["0.bmp"]
     assert (folder / "0.bmp").read_bytes() == old
+
+
+def test_only_syncs_the_chosen_collections_and_the_card_remembers(art, card, capsys):
+    sync.sync(art, card, force=True, only=["silvester", "kafi"])
+    on_card = {p.name for p in card.iterdir() if p.is_dir()} - {"00system"}
+    assert on_card == {"fuerwerk", "kafi"}
+    assert sync.selection(card) == ["silvester", "kafi"]
+    assert (card / sync.MANIFEST).read_text().startswith("# only: silvester kafi\n")
+
+    # The next plain sync keeps to the choice; a new choice prunes the rest.
+    assert sync.sync(art, card, force=True) == []
+    log = sync.sync(art, card, force=True, only=["alp"])
+    assert "remove fuerwerk/ (not in the chosen collections)" in log
+    assert {p.name for p in card.iterdir() if p.is_dir()} - {"00system"} == {"chue", "alpeglue"}
+
+    # --all forgets the choice.
+    sync.sync(art, card, force=True, everything=True)
+    assert sync.selection(card) is None
+    assert (card / "zug").is_dir() and (card / "chue").is_dir()
+
+    assert cli.main(["--art", str(art), "sync", str(card), "--force", "--only", "winter, bahn"]) == 0
+    assert "on the card: winter bahn" in capsys.readouterr().out
+    assert cli.main(["--art", str(art), "sync", str(card), "--force", "--all"]) == 0
+    assert "on the card: all of art/" in capsys.readouterr().out
+
+
+def test_only_refuses_unknown_names(art, card):
+    with pytest.raises(ValueError, match="'nope' is neither a collection nor a folder"):
+        sync.sync(art, card, force=True, only=["nope"])
+
+
+def test_old_manifests_without_a_selection_still_read(art, card):
+    (card / sync.MANIFEST).write_text("zug\nkafi\n")
+    assert sync._owned(card) == {"zug", "kafi"}
+    assert sync.selection(card) is None
+    (card / sync.MANIFEST).write_text("# only:\nzug\n")
+    assert sync.selection(card) is None

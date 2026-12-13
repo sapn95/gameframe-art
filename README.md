@@ -94,6 +94,27 @@ What a sync does:
 
 `--dry-run` shows the changes without making them.
 
+### Choose what goes on the card
+
+Every theme is a collection: `bahn`, `alp`, `wy`, `bier`, `wienacht`,
+`silvester` and `more`. [collections.ini](collections.ini) adds sets that mix
+themes, such as `winter`, `advent`, `apero` and `schwiiz`. `uv run gfart list`
+shows them all with their pieces.
+
+```sh
+uv run gfart sync /Volumes/GAMEFRAME --only winter,silvester
+uv run gfart sync /Volumes/GAMEFRAME                # keeps to winter and silvester
+uv run gfart sync /Volumes/GAMEFRAME --all          # everything again
+```
+
+`--only` also takes single folder names (`--only alp,kafi`). The card
+remembers the choice in `GFART.TXT`, so a plain sync after `git pull` brings
+new pieces of those collections and nothing else. Pieces outside the choice
+are removed from the card; the stock art and your own folders stay.
+
+In the simulator, the gallery's "Put together a card" box does the same
+without gfart: tick collections and download them as one zip.
+
 ## Add your own
 
 New art is welcome, and you do not need git or Python for it.
@@ -127,6 +148,10 @@ colors: 1=#c08040
 Save it as `pieces/<name>.txt`, then `uv run gfart build` turns it into
 `art/<name>/`. `colors` adds colours that are not in the palette, and
 `theme: alp` (or another theme) files it under that heading.
+
+**A collection.** A new set is a section in
+[collections.ini](collections.ini): a name, a title and the folders in it.
+`gfart check` makes sure every folder exists.
 
 **Draw it in a pixel editor.** Aseprite, Piskel and LibreSprite all work. Draw
 at 16×16, or at an exact multiple such as 160×160, and export a PNG or an

@@ -198,19 +198,41 @@ def clean_litter(card: Path, dry_run: bool, log: list[str]) -> None:
                     path.unlink()
 
 
-def _write_manifest(card: Path, names: set[str]) -> None:
-    """Replace GFART.TXT in one step, so a pulled card keeps the old record."""
+SELECTION = "# only: "
+
+
+def _write_manifest(card: Path, names: set[str], only: list[str] | None) -> None:
+    """Replace GFART.TXT in one step, so a pulled card keeps the old record.
+
+    One owned folder per line. A first line "# only: winter bahn" remembers
+    the collections the card was synced with.
+    """
+    head = f"{SELECTION}{' '.join(only)}\n" if only else ""
     temporary = card / (MANIFEST + ".NEW")
-    temporary.write_text("".join(f"{name}\n" for name in sorted(names)))
+    temporary.write_text(head + "".join(f"{name}\n" for name in sorted(names)))
     os.replace(temporary, card / MANIFEST)
 
 
-def _owned(card: Path) -> set[str]:
+def _manifest_lines(card: Path) -> list[str]:
     manifest = card / MANIFEST
-    return set(manifest.read_text().split()) if manifest.exists() else set()
+    return [line.strip() for line in manifest.read_text().splitlines()] if manifest.exists() else []
 
 
-def _preflight(art: Path, card: Path, stock: dict[str, Path], force: bool, adopt: bool) -> dict[str, Path]:
+def _owned(card: Path) -> set[str]:
+    return {line for line in _manifest_lines(card) if line and not line.startswith("#")}
+
+
+def selection(card: Path) -> list[str] | None:
+    """The collections the card was last synced with, or None for everything."""
+    for line in _manifest_lines(card):
+        if line.startswith(SELECTION.strip()):
+            return line[len(SELECTION.strip()) :].split() or None
+    return None
+
+
+def _preflight(
+    art: Path, card: Path, stock: dict[str, Path], force: bool, adopt: bool, wanted: set[str] | None
+) -> dict[str, Path]:
     if not card.is_dir():
         raise SyncError(f"{card} is not a directory; is the card mounted?")
     if not force:
@@ -219,7 +241,7 @@ def _preflight(art: Path, card: Path, stock: dict[str, Path], force: bool, adopt
         fs = filesystem(card)
         if fs is not None and fs not in FAT_TYPES:
             raise SyncError(f"{card} is {fs}; Game Frame reads FAT16/FAT32 only (see `gfart format`)")
-    ours = {p.name: p for p in art_folders(art)}
+    ours = {p.name: p for p in art_folders(art) if wanted is None or p.name in wanted}
     broken = [r.folder for r in (check_folder(p) for p in ours.values()) if r.errors]
     if broken:
         raise SyncError("fix these folders first (gfart check): " + ", ".join(broken))
@@ -246,15 +268,26 @@ def sync(
     dry_run: bool = False,
     force: bool = False,
     adopt: bool = False,
+    only: list[str] | None = None,
+    everything: bool = False,
 ) -> list[str]:
-    """Copy art (and optionally the stock card) to card; returns what it did."""
+    """Copy art (and optionally the stock card) to card; returns what it did.
+
+    only picks collections or folders (see gfart.collections); the card
+    remembers them, so the next sync without only keeps to the same choice.
+    everything forgets the choice and syncs all of art/.
+    """
+    from . import collections
+
     stock = stock or {}
-    ours = _preflight(art, card, stock, force, adopt)
+    chosen = None if everything else (only if only else selection(card) if card.is_dir() else None)
+    wanted = collections.resolve(chosen, art) if chosen else None
+    ours = _preflight(art, card, stock, force, adopt, wanted)
     before = _owned(card)
     if not dry_run:
         # Claim the folders before writing them, so a sync that stops half way
         # can be repeated without its own folders looking foreign.
-        _write_manifest(card, before | set(ours))
+        _write_manifest(card, before | set(ours), chosen)
     log: list[str] = []
     on_card = {p.name.casefold(): p for p in card.iterdir() if p.is_dir()}
     for name, path in {**stock, **ours}.items():
@@ -271,13 +304,22 @@ def sync(
         # not be able to point the delete at 00system, a stock folder or a path.
         target = card / name
         if not check_name(name) and target.is_dir():
-            log.append(f"remove {name}/ (no longer in the repository)")
+            reason = (
+                "not in the chosen collections"
+                if wanted is not None and name in art_names(art)
+                else "no longer in the repository"
+            )
+            log.append(f"remove {name}/ ({reason})")
             if not dry_run:
                 shutil.rmtree(target)
-    if not dry_run and _owned(card) != set(ours):
-        _write_manifest(card, set(ours))
+    if not dry_run and (_owned(card) != set(ours) or selection(card) != chosen):
+        _write_manifest(card, set(ours), chosen)
     clean_litter(card, dry_run, log)
     return log
+
+
+def art_names(art: Path) -> set[str]:
+    return {p.name for p in art_folders(art)}
 
 
 def eject(card: Path) -> None:
