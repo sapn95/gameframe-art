@@ -17,7 +17,7 @@
   // Neither "=" nor ":" is here: a row must never look like a setting.
   const SPARE = "123456789DEHIJQUXefhijkosuxyz*+@%&$!?~^<>/";
   const SETTING = /^([A-Za-z]+)\s*[:=]\s*(.*)$/;
-  const LABEL = /^(frame|f)\s*\d*\s*[:.)]?$/i;
+  const LABEL = /^(frame|f)\s*\p{Nd}*\s*[:.)]?$/iu; // \p{Nd}: any digit, as Python's \d
   // One printable ASCII character per colour, so that Python and the browser
   // count the pixels of a row alike.
   const COLOUR = /([!-~])\s*=\s*#?([0-9a-fA-F]{6})\b/g;
@@ -323,10 +323,13 @@
     let end = start + 1;
     while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
     while (end > start + 1 && !lines[end - 1].trim()) end--; // before the blank lines
+    // Keep the indentation the section's options have.
+    const first = lines.slice(start + 1, end).find((l) => l.trim());
+    const indent = first ? /^\s*/.exec(first)[0] : "";
     for (const [key, value] of Object.entries(changes)) {
       const at = lines.findIndex((l, i) => i > start && i < end && new RegExp(`^\\s*${key}\\s*[=:]`, "i").test(l));
-      if (at >= 0) lines[at] = `${key} = ${value}`;
-      else lines.splice(end++, 0, `${key} = ${value}`);
+      if (at >= 0) lines[at] = /^\s*/.exec(lines[at])[0] + `${key} = ${value}`;
+      else lines.splice(end++, 0, `${indent}${key} = ${value}`);
     }
     return lines.join(eol) + eol;
   }
