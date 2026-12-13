@@ -425,15 +425,19 @@ def test_import_restores_the_old_frames_when_the_swap_fails(tmp_path, monkeypatc
     importer.write_folder([Frame()], None, folder)
     old = (folder / "0.bmp").read_bytes()
     real = Path.replace
+    calls = {"n": 0}
 
-    def failing(self, target):
+    def fail_second(self, target):
         if Path(target).parent == folder and ".old" not in str(self):
-            raise OSError("disk full")
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise OSError("disk full")
         return real(self, target)
 
-    monkeypatch.setattr(Path, "replace", failing)
+    monkeypatch.setattr(Path, "replace", fail_second)
     red = Frame(PALETTE_RED)
     with pytest.raises(OSError):
-        importer.write_folder([red], None, folder, overwrite=True)
+        importer.write_folder([red, red, red], 50, folder, overwrite=True)
     monkeypatch.setattr(Path, "replace", real)
+    assert sorted(p.name for p in folder.iterdir()) == ["0.bmp"]
     assert (folder / "0.bmp").read_bytes() == old

@@ -63,11 +63,16 @@ def write_folder(frames: list[Frame], hold: int | None, folder: Path, *, overwri
         old = [*folder.glob("*.bmp"), *folder.glob("config.ini")]
         for path in old:
             path.replace(backup / path.name)
+        moved: list[Path] = []
         try:
             for new in staging.iterdir():
                 if new.is_file():
                     new.replace(folder / new.name)
+                    moved.append(folder / new.name)
         except OSError:
+            # Take out what already arrived, then put the old frames back.
+            for path in moved:
+                path.unlink(missing_ok=True)
             for path in backup.iterdir():
                 path.replace(folder / path.name)
             raise
