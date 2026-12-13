@@ -12,7 +12,9 @@ from pathlib import Path
 import pytest
 
 from gfart import bmp, build, cli, importer, sync
-from gfart.canvas import Frame
+from gfart.canvas import PALETTE, Frame
+
+PALETTE_RED = PALETTE["R"]
 
 
 @pytest.fixture
@@ -392,3 +394,46 @@ def test_import_overwrite_keeps_credits(tmp_path):
     importer.write_folder([Frame()], None, folder, overwrite=True)
     assert sorted(p.name for p in folder.iterdir()) == ["0.bmp", "credits.txt"]
     assert not any(p.name.startswith(".x-") for p in folder.parent.iterdir())
+
+
+def test_sync_replaces_entries_of_the_wrong_type(art, card):
+    sync.sync(art, card, force=True)
+    (card / "zug" / "0.bmp").unlink()
+    (card / "zug" / "0.bmp").mkdir()
+    sync.sync(art, card, force=True)
+    assert (card / "zug" / "0.bmp").is_file()
+
+
+def test_stock_zip_needs_00system(tmp_path):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("wrapper/00system/logo.bmp", b"x")
+    archive = tmp_path / "wrapped.zip"
+    archive.write_bytes(buffer.getvalue())
+    with pytest.raises(sync.SyncError, match="no 00system"):
+        sync.extract_stock(archive, tmp_path / "x")
+
+
+def test_import_hold_zero_is_kept(tmp_path):
+    folder = tmp_path / "art" / "z"
+    importer.write_folder([Frame(), Frame()], 0, folder)
+    assert "hold = 0" in (folder / "config.ini").read_text()
+
+
+def test_import_restores_the_old_frames_when_the_swap_fails(tmp_path, monkeypatch):
+    folder = tmp_path / "art" / "r"
+    importer.write_folder([Frame()], None, folder)
+    old = (folder / "0.bmp").read_bytes()
+    real = Path.replace
+
+    def failing(self, target):
+        if Path(target).parent == folder and ".old" not in str(self):
+            raise OSError("disk full")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "replace", failing)
+    red = Frame(PALETTE_RED)
+    with pytest.raises(OSError):
+        importer.write_folder([red], None, folder, overwrite=True)
+    monkeypatch.setattr(Path, "replace", real)
+    assert (folder / "0.bmp").read_bytes() == old
