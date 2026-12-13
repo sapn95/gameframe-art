@@ -388,3 +388,13 @@ def test_site_keeps_credits_and_the_settings_of_a_still(tmp_path):
     assert "credits.txt" in pieces["zug"]["raw"] and len(pieces["zug"]["raw"]) == 66
     assert set(pieces["stern"]["raw"]) == {"0.bmp", "config.ini"}
     assert "raw" not in pieces["chue"]
+
+
+def test_site_keeps_the_files_of_animations_that_pan(tmp_path):
+    art = tmp_path / "art"
+    build.build(art)
+    (art / "zug" / "config.ini").write_text("[animation]\nhold = 70\n[translate]\nmoveX = 1\n")
+    (art / "kafi" / "config.ini").write_text("[animation]\nhold = 260\nloop = true\n")
+    pieces = {p["name"]: p for p in site.data(art)["pieces"]}
+    assert "config.ini" in pieces["zug"]["raw"]
+    assert "raw" not in pieces["kafi"]
