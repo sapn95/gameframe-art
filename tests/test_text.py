@@ -506,3 +506,18 @@ def test_review_round_eight_parser_and_empty_sets(tmp_path):
     sets.write_text("[empty]\ntitle = Nothing yet\n")
     with pytest.raises(ValueError, match="'empty' lists no pieces"):
         collections.resolve(["empty"], art, sets)
+
+
+def test_review_round_nine(tmp_path):
+    from gfart import collections
+
+    assert len(textart.parse(frame_text() + "\nThanks!\n").frames) == 1
+    with pytest.raises(textart.TextArtError, match="line 16: 23 pixels"):
+        textart.parse(frame_text() + "Thanks!\n")  # glued to the last row: a broken row
+    art = tmp_path / "art"
+    build.build(art)
+    (art / "beer").mkdir()
+    shutil.copy(art / "pint" / "0.bmp", art / "beer" / "0.bmp")
+    assert "art/beer: the folder has a theme's name; rename it" in collections.check(art)
+    with pytest.raises(ValueError, match="'beer' is both a folder and a theme"):
+        collections.resolve(["beer"], art)

@@ -189,3 +189,8 @@ test("a label in prose is no setting, a lone unknown key is", () => {
   assert.equal(PF.parse("Note: I used warm colours.\n" + frame, PALETTE).frames.length, 1);
   assert.throws(() => PF.parse("hodl: 200\n" + frame, PALETTE), /unknown setting 'hodl'/);
 });
+
+test("a sign-off right after a frame is prose", () => {
+  const frame = Array(16).fill("................").join("\n");
+  assert.equal(PF.parse(frame + "\nThanks!", PALETTE).frames.length, 1);
+});

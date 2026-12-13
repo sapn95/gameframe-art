@@ -71,7 +71,7 @@ def check(art: Path, path: Path = COLLECTIONS) -> list[str]:
     except ValueError as exc:
         return [str(exc)]
     folders = {p.name for p in art_folders(art)}
-    errors = []
+    errors = [f"art/{name}: the folder has a theme's name; rename it" for name in sorted(folders & set(THEMES))]
     for section in parser.sections():
         if not NAME.match(section):
             errors.append(f"collections.ini: [{section}] must be a-z, 0-9 or _")
@@ -99,8 +99,9 @@ def resolve(names: list[str], art: Path, path: Path = COLLECTIONS, *, strict: bo
     folders = {p.name for p in art_folders(art)}
     selected: set[str] = set()
     for name in names:
-        if name in known and name in folders and not known[name].theme:
-            raise ValueError(f"{name!r} is both a folder and a set in collections.ini; rename the set")
+        if name in known and name in folders:
+            kind = "theme" if known[name].theme else "set in collections.ini"
+            raise ValueError(f"{name!r} is both a folder and a {kind}; rename one")
         if name in known:
             if strict and not known[name].pieces:
                 raise ValueError(f"collection {name!r} lists no pieces; gfart check shows what is wrong")

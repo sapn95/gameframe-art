@@ -144,8 +144,8 @@ class _Reader:
             return
         row = _row(line)
         known = {*PALETTE, *self.piece.colours, "."}
-        if row is not None and not self.block and len(row) != SIZE and not set(row) <= known:
-            row = None  # a short remark before a frame, such as "Sure!"
+        if row is not None and len(self.block) in (0, SIZE) and len(row) != SIZE and not set(row) <= known:
+            row = None  # a short remark before or after a frame, such as "Sure!"
         if row is not None:
             self.block.append((n, row))
 
