@@ -1,0 +1,64 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gameframe-art"
+version = "0.1.0"
+description = "Swiss pixel art for the LEDSEQ Game Frame, and a tool that keeps an SD card in sync with it."
+readme = "README.md"
+license = "MIT AND CC-BY-4.0"
+license-files = ["LICENSE", "LICENSE-ART"]
+requires-python = ">=3.10"
+keywords = ["game-frame", "ledseq", "pixel-art", "led-matrix", "16x16"]
+# Building the art and syncing a card use the standard library only, so a
+# plain `python3 -m gfart` works from a checkout. Pillow is needed for
+# `gfart import` and `gfart preview`.
+dependencies = []
+
+[project.optional-dependencies]
+image = ["pillow>=11"]
+
+[project.urls]
+Homepage = "https://github.com/sapn95/gameframe-art"
+Issues = "https://github.com/sapn95/gameframe-art/issues"
+
+[project.scripts]
+gfart = "gfart.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "pytest-cov>=6", "ruff>=0.15", "pillow>=11"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["gfart"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # import sorting
+    "UP",       # pyupgrade
+    "B",        # bugbear
+    "S",        # bandit (security)
+    "SIM",      # simplify
+    "C90",      # mccabe complexity
+    "RUF",
+]
+# S603 reports every subprocess call that has no shell, which is the safe
+# form. The only calls here run /usr/sbin/diskutil with an argument list.
+ignore = ["S603"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use assert, which is the point of them, and poke at internals.
+"tests/*" = ["S101", "SLF001"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=gfart --cov-report=term-missing --cov-fail-under=90"

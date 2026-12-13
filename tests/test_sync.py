@@ -1,0 +1,301 @@
+"""Syncing to a card, the stock download, formatting, import and the CLI."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import plistlib
+import subprocess
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from gfart import bmp, build, cli, importer, sync
+from gfart.canvas import Frame
+
+
+@pytest.fixture
+def art(tmp_path):
+    root = tmp_path / "art"
+    root.mkdir()
+    build.build(root)
+    return root
+
+
+@pytest.fixture
+def card(tmp_path):
+    root = tmp_path / "card"
+    (root / "00system").mkdir(parents=True)
+    return root
+
+
+def test_first_sync_copies_everything_and_cleans_mac_litter(art, card):
+    (card / ".fseventsd").mkdir()
+    (card / "00system" / "._logo.bmp").write_bytes(b"x")
+    (card / "mine").mkdir()
+    log = sync.sync(art, card, force=True)
+    assert (card / "zug" / "0.bmp").read_bytes() == (art / "zug" / "0.bmp").read_bytes()
+    assert not (card / ".fseventsd").exists()
+    assert not (card / "00system" / "._logo.bmp").exists()
+    assert (card / sync.NO_INDEX).exists()
+    assert (card / "mine").is_dir()
+    assert "zug" in (card / sync.MANIFEST).read_text().split()
+    assert any(line.startswith("copy") for line in log)
+
+
+def test_second_sync_is_a_no_op(art, card):
+    sync.sync(art, card, force=True)
+    assert sync.sync(art, card, force=True) == []
+
+
+def test_sync_updates_prunes_and_removes_deleted_folders(art, card):
+    sync.sync(art, card, force=True)
+    (card / "zug" / "0.bmp").write_bytes(b"old")
+    (card / "zug" / "99.bmp").write_bytes(b"stale")
+    (card / "zug" / "sub").mkdir()
+    import shutil
+
+    shutil.rmtree(art / "baum")
+    log = sync.sync(art, card, force=True)
+    assert "copy   zug/0.bmp" in log
+    assert "remove zug/99.bmp" in log
+    assert "remove zug/sub" in log
+    assert not (card / "baum").exists()
+    assert "baum" not in (card / sync.MANIFEST).read_text()
+
+
+def test_manifest_cannot_point_the_delete_elsewhere(art, card):
+    (card / "keep").mkdir()
+    (card / sync.MANIFEST).write_text("../keep\nkeep_it_safe_please\n")
+    sync.sync(art, card, force=True)
+    assert (card / "keep").is_dir()
+
+
+def test_dry_run_changes_nothing(art, card):
+    log = sync.sync(art, card, force=True, dry_run=True)
+    assert log
+    assert not (card / "zug").exists()
+    assert not (card / sync.MANIFEST).exists()
+
+
+def test_preflight_refusals(art, card, tmp_path):
+    with pytest.raises(sync.SyncError, match="not a directory"):
+        sync.sync(art, tmp_path / "missing", force=True)
+    with pytest.raises(sync.SyncError, match="not the root"):
+        sync.sync(art, card)
+    with pytest.raises(sync.SyncError, match="00system"):
+        sync.sync(art, tmp_path / "art", force=True)
+    with pytest.raises(sync.SyncError, match="stock card"):
+        sync.sync(art, card, force=True, stock={"zug": tmp_path})
+    (art / "bad").mkdir()
+    with pytest.raises(sync.SyncError, match="bad"):
+        sync.sync(art, card, force=True)
+
+
+def test_preflight_refuses_exfat(art, card, monkeypatch):
+    monkeypatch.setattr(sync.os.path, "ismount", lambda _p: True)
+    monkeypatch.setattr(sync, "filesystem", lambda _p: "exfat")
+    with pytest.raises(sync.SyncError, match="FAT16/FAT32"):
+        sync.sync(art, card)
+    monkeypatch.setattr(sync, "filesystem", lambda _p: "msdos")
+    assert sync.sync(art, card)
+
+
+def _stock_zip(extra: str | None = None) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("00system/logo.bmp", bmp.encode(Frame()))
+        zf.writestr("heart/0.bmp", bmp.encode(Frame()))
+        zf.writestr("__MACOSX/heart/._0.bmp", b"x")
+        if extra:
+            zf.writestr(extra, b"x")
+    return buffer.getvalue()
+
+
+def test_stock_download_is_checked_and_cached(tmp_path, monkeypatch):
+    data = _stock_zip()
+    calls = []
+    monkeypatch.setitem(sync.STOCK, "v9", ("https://example.invalid/s.zip", hashlib.sha256(data).hexdigest()))
+    monkeypatch.setattr(sync, "_download", lambda url: calls.append(url) or data)
+    archive = sync.fetch_stock("v9", tmp_path)
+    assert sync.fetch_stock("v9", tmp_path) == archive
+    assert len(calls) == 1
+    folders = sync.extract_stock(archive, tmp_path / "x")
+    assert sorted(folders) == ["00system", "heart"]
+    monkeypatch.setitem(sync.STOCK, "v8", ("https://example.invalid/t.zip", "0" * 64))
+    with pytest.raises(sync.SyncError, match="checksum"):
+        sync.fetch_stock("v8", tmp_path)
+
+
+def test_stock_zip_cannot_escape(tmp_path):
+    archive = tmp_path / "evil.zip"
+    archive.write_bytes(_stock_zip(extra="../evil.bmp"))
+    with pytest.raises(sync.SyncError, match="outside"):
+        sync.extract_stock(archive, tmp_path / "x")
+
+
+def test_download_wants_https():
+    with pytest.raises(sync.SyncError, match="non-https"):
+        sync._download("http://example.invalid/x")
+
+
+def test_sync_with_stock_installs_00system(art, tmp_path):
+    archive = tmp_path / "s.zip"
+    archive.write_bytes(_stock_zip())
+    stock = sync.extract_stock(archive, tmp_path / "stock")
+    card = tmp_path / "blank"
+    card.mkdir()
+    sync.sync(art, card, stock=stock, force=True)
+    assert (card / "00system" / "logo.bmp").exists()
+    assert (card / "heart" / "0.bmp").exists()
+    assert "heart" not in (card / sync.MANIFEST).read_text()
+
+
+def _diskutil(monkeypatch, infos: dict[str, dict]):
+    monkeypatch.setattr(sync.platform, "system", lambda: "Darwin")
+    runs = []
+
+    def fake_run(argv, **_kw):
+        runs.append(argv)
+        if argv[1] == "info":
+            info = infos.get(argv[3])
+            out = plistlib.dumps(info) if info is not None else b""
+            return subprocess.CompletedProcess(argv, 0 if info is not None else 1, out, b"")
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    monkeypatch.setattr(sync.subprocess, "run", fake_run)
+    return runs
+
+
+CARD_INFO = {
+    "ParentWholeDisk": "disk4",
+    "RemovableMediaOrExternalDevice": True,
+    "TotalSize": 64e9,
+    "MediaName": "SD Card Reader",
+    "FilesystemType": "exfat",
+}
+
+
+def test_format_asks_for_confirmation_then_erases(monkeypatch):
+    runs = _diskutil(monkeypatch, {"disk4": CARD_INFO, "/": {"ParentWholeDisk": "disk3"}})
+    with pytest.raises(sync.SyncError, match="--confirm disk4"):
+        sync.format_card("disk4", "GAMEFRAME", None)
+    assert "erase disk4 (64.0 GB" in sync.format_card("disk4", "GAMEFRAME", "disk4")
+    assert runs[-1] == ["/usr/sbin/diskutil", "eraseDisk", "FAT32", "GAMEFRAME", "MBRFormat", "/dev/disk4"]
+
+
+def test_format_refuses_the_boot_disk_and_unknown_disks(monkeypatch):
+    _diskutil(
+        monkeypatch, {"disk3": {"ParentWholeDisk": "disk3", "Ejectable": True}, "/": {"ParentWholeDisk": "disk3"}}
+    )
+    with pytest.raises(sync.SyncError, match="refusing"):
+        sync.format_card("disk3", "GAMEFRAME", "disk3")
+    with pytest.raises(sync.SyncError, match="does not know"):
+        sync.format_card("disk9", "GAMEFRAME", "disk9")
+
+
+def test_macos_only_commands_elsewhere(monkeypatch, tmp_path):
+    monkeypatch.setattr(sync.platform, "system", lambda: "Linux")
+    with pytest.raises(sync.SyncError, match="macOS only"):
+        sync.format_card("disk4", "X", "disk4")
+    with pytest.raises(sync.SyncError, match="macOS only"):
+        sync.eject(tmp_path)
+
+
+def test_filesystem_on_macos(monkeypatch, tmp_path):
+    _diskutil(monkeypatch, {str(tmp_path): CARD_INFO})
+    assert sync.filesystem(tmp_path) == "exfat"
+    assert sync.filesystem(tmp_path / "nope") is None
+
+
+def test_eject_calls_diskutil(monkeypatch, tmp_path):
+    runs = _diskutil(monkeypatch, {})
+    sync.eject(tmp_path)
+    assert runs == [["/usr/sbin/diskutil", "eject", str(tmp_path)]]
+
+
+def test_import_png_and_gif(tmp_path):
+    from PIL import Image
+
+    png = tmp_path / "a.png"
+    image = Image.new("RGBA", (160, 160), (255, 0, 0, 255))
+    image.paste((0, 0, 0, 0), (0, 0, 10, 10))
+    image.save(png)
+    frames, hold = importer.load(png)
+    assert hold is None
+    assert frames[0].get(0, 0) == (0, 0, 0)
+    assert frames[0].get(1, 0) == (255, 0, 0)
+
+    gif = tmp_path / "b.gif"
+    first = Image.new("RGB", (16, 16), (0, 0, 255))
+    first.save(gif, save_all=True, append_images=[Image.new("RGB", (16, 16), (0, 255, 0))], duration=120)
+    frames, hold = importer.load(gif)
+    assert (len(frames), hold) == (2, 120)
+
+    folder = tmp_path / "art" / "x"
+    importer.write_folder(frames, hold, folder)
+    assert (folder / "config.ini").read_text().startswith("[animation]\nhold = 120")
+    with pytest.raises(importer.ImageError, match="overwrite"):
+        importer.write_folder(frames, hold, folder)
+    importer.write_folder(frames[:1], None, folder, overwrite=True)
+    assert not (folder / "config.ini").exists()
+    assert not (folder / "1.bmp").exists()
+
+    odd = tmp_path / "odd.png"
+    Image.new("RGB", (20, 16)).save(odd)
+    with pytest.raises(importer.ImageError, match="20x16"):
+        importer.load(odd)
+
+
+def test_cli_end_to_end(tmp_path, art, card):
+    from PIL import Image
+
+    assert cli.main(["--art", str(art), "build", "--check"]) == 0
+    assert cli.main(["--art", str(art), "build"]) == 0
+    assert cli.main(["--art", str(art), "check"]) == 0
+
+    image = tmp_path / "pic.png"
+    Image.new("RGB", (16, 16), (1, 2, 3)).save(image)
+    assert cli.main(["--art", str(art), "import", str(image), "mine"]) == 0
+    assert cli.main(["--art", str(art), "import", str(image), "zug"]) == 1
+    assert cli.main(["--art", str(art), "import", str(image), "far_too_long"]) == 1
+
+    assert cli.main(["--art", str(art), "sync", str(card), "--force", "--dry-run"]) == 0
+    assert cli.main(["--art", str(art), "sync", str(card), "--force"]) == 0
+    assert (card / "mine" / "0.bmp").exists()
+    assert cli.main(["--art", str(art), "sync", str(card)]) == 1  # not a mount point
+
+    out = tmp_path / "preview"
+    assert cli.main(["--art", str(art), "preview", "--out", str(out)]) == 0
+    assert (out / "zug.gif").exists()
+
+    (art / "zug" / "0.bmp").write_bytes(b"x")
+    assert cli.main(["--art", str(art), "check"]) == 1
+    assert cli.main(["--art", str(art), "build", "--check"]) == 1
+
+
+def test_cli_sync_with_stock_and_eject(art, tmp_path, monkeypatch):
+    archive = tmp_path / "s.zip"
+    archive.write_bytes(_stock_zip())
+    monkeypatch.setattr(sync, "fetch_stock", lambda version, cache: archive)
+    ejected = []
+    monkeypatch.setattr(sync, "eject", ejected.append)
+    card = tmp_path / "blank"
+    card.mkdir()
+    assert cli.main(["--art", str(art), "sync", str(card), "--force", "--stock", "v2", "--eject"]) == 0
+    assert (card / "00system" / "logo.bmp").exists()
+    assert ejected == [card]
+
+
+def test_cli_format(monkeypatch, capsys):
+    _diskutil(monkeypatch, {"disk4": CARD_INFO, "/": {"ParentWholeDisk": "disk3"}})
+    assert cli.main(["format", "disk4"]) == 1
+    assert "--confirm disk4" in capsys.readouterr().err
+    assert cli.main(["format", "disk4", "--confirm", "disk4"]) == 0
+    assert "gfart sync /Volumes/GAMEFRAME" in capsys.readouterr().out
+
+
+def test_cache_follows_xdg(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    assert cli._cache() == Path(tmp_path) / "gameframe-art"
