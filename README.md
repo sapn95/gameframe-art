@@ -14,30 +14,36 @@ download it for your card. It runs in the browser and sends nothing anywhere.
 
 | Railway | | | | | |
 | --- | --- | --- | --- | --- | --- |
-| ![zug](docs/preview/zug.gif) | ![wiezug](docs/preview/wiezug.gif) | ![signal](docs/preview/signal.gif) | ![viadukt](docs/preview/viadukt.gif) | ![zugfront](docs/preview/zugfront.gif) | ![gondle](docs/preview/gondle.gif) |
-| `zug` through the Alps | `wiezug` at night in the snow | `signal` stop, clear, slow | `viadukt` over a stone viaduct | `zugfront` coming at you | `gondle` a cable car |
-| ![gotthard](docs/preview/gotthard.gif) | ![gueter](docs/preview/gueter.gif) | ![barriere](docs/preview/barriere.gif) | | | |
-| `gotthard` from tunnel to tunnel | `gueter` a freight train by the lake | `barriere` a level crossing | | | |
+| ![train](docs/preview/train.gif) | ![wintrain](docs/preview/wintrain.gif) | ![signal](docs/preview/signal.gif) | ![viaduct](docs/preview/viaduct.gif) | ![oncoming](docs/preview/oncoming.gif) | ![gondola](docs/preview/gondola.gif) |
+| `train` through the Alps | `wintrain` at night in the snow | `signal` stop, clear, slow | `viaduct` over a stone viaduct | `oncoming` coming at you | `gondola` a cable car |
+| ![tunnels](docs/preview/tunnels.gif) | ![freight](docs/preview/freight.gif) | ![crossing](docs/preview/crossing.gif) | ![steam](docs/preview/steam.gif) | ![snowplow](docs/preview/snowplow.gif) | ![station](docs/preview/station.gif) |
+| `tunnels` from tunnel to tunnel | `freight` a freight train by the lake | `crossing` a level crossing | `steam` a steam train in the hills | `snowplow` a rotary plough clears the line | `station` a night train stops |
+| ![sbb](docs/preview/sbb.gif) | | | | | |
+| `sbb` the SBB logo (see Trademarks) | | | | | |
 
-| Alps | | New Year | More |
-| --- | --- | --- | --- |
-| ![chue](docs/preview/chue.gif) | ![alpeglue](docs/preview/alpeglue.gif) | ![fuerwerk](docs/preview/fuerwerk.gif) | ![kafi](docs/preview/kafi.gif) |
-| `chue` a cow and her bell | `alpeglue` a day and a night on the peak | `fuerwerk` fireworks over the town | `kafi` coffee, written as text |
+| Alps | | New Year | More | | |
+| --- | --- | --- | --- | --- | --- |
+| ![cow](docs/preview/cow.gif) | ![alpglow](docs/preview/alpglow.gif) | ![rockets](docs/preview/rockets.gif) | ![cafe](docs/preview/cafe.gif) | ![sigma](docs/preview/sigma.gif) | |
+| `cow` a cow and her bell | `alpglow` a day and a night on the peak | `rockets` fireworks over the town | `cafe` coffee, written as text | `sigma` the letter, written | |
 
 | Wine | | | Beer | | |
 | --- | --- | --- | --- | --- | --- |
-| ![wyglas](docs/preview/wyglas.gif) | ![truube](docs/preview/truube.gif) | ![wyprost](docs/preview/wyprost.gif) | ![bier](docs/preview/bier.gif) | ![prost](docs/preview/prost.gif) | ![flasche](docs/preview/flasche.gif) |
-| `wyglas` a glass poured | `truube` grapes | `wyprost` a toast | `bier` bubbles | `prost` cheers | `flasche` a bottle pops |
+| ![wineglas](docs/preview/wineglas.gif) | ![grapes](docs/preview/grapes.gif) | ![toast](docs/preview/toast.gif) | ![pint](docs/preview/pint.gif) | ![cheers](docs/preview/cheers.gif) | ![bottle](docs/preview/bottle.gif) |
+| `wineglas` a glass poured | `grapes` grapes | `toast` a toast | `pint` bubbles | `cheers` cheers | `bottle` a bottle pops |
 
 | Christmas | | | | | |
 | --- | --- | --- | --- | --- | --- |
-| ![baum](docs/preview/baum.gif) | ![cherze](docs/preview/cherze.gif) | ![schnee](docs/preview/schnee.gif) | ![gluehwy](docs/preview/gluehwy.gif) | ![fondue](docs/preview/fondue.gif) | ![schneema](docs/preview/schneema.gif) |
-| `baum` fairy lights | `cherze` Advent candles, one by one | `schnee` snowy night | `gluehwy` mulled wine | `fondue` bread in, cheese out | `schneema` a snowman waves |
-| ![chlaus](docs/preview/chlaus.gif) | ![gritti](docs/preview/gritti.gif) | ![gschenk](docs/preview/gschenk.gif) | | | |
-| `chlaus` Samichlaus and his donkey | `gritti` a Grittibänz bakes and waves | `gschenk` a present pops open | | | |
+| ![tree](docs/preview/tree.gif) | ![wreath](docs/preview/wreath.gif) | ![snow](docs/preview/snow.gif) | ![mulled](docs/preview/mulled.gif) | ![fondue](docs/preview/fondue.gif) | ![raclette](docs/preview/raclette.gif) |
+| `tree` fairy lights | `wreath` Advent candles, one by one | `snow` snowy night | `mulled` mulled wine | `fondue` bread in, cheese out | `raclette` melted and scraped |
+| ![snowman](docs/preview/snowman.gif) | ![nicholas](docs/preview/nicholas.gif) | ![angel](docs/preview/angel.gif) | ![breadman](docs/preview/breadman.gif) | ![present](docs/preview/present.gif) | ![comet](docs/preview/comet.gif) |
+| `snowman` a snowman waves | `nicholas` Samichlaus and his donkey | `angel` an angel beats its wings | `breadman` a Grittibänz bakes and waves | `present` a present pops open | `comet` the Christmas star |
+| ![cookies](docs/preview/cookies.gif) | ![sledding](docs/preview/sledding.gif) | ![calendar](docs/preview/calendar.gif) | | | |
+| `cookies` Christmas biscuits | `sledding` down the hill | `calendar` an Advent calendar | | | |
 
-The folder names are Bernese German, and they are also the folder names on the
-card.
+Each name is also the piece's folder on the card. On a card synced before
+the pieces had English names (`zug`, `chlaus`, ...), the next sync removes the
+old folders and writes the new ones. A card synced with `--only` needs its
+choice once more in the new names, such as `--only railway,christmas`.
 
 ## Put it on a card
 
@@ -77,7 +83,7 @@ To leave out LEDSEQ's animations and keep only `00system`, add
 collections you chose:
 
 ```sh
-uv run gfart sync /Volumes/GAMEFRAME --stock v2 --system-only --only bahn,wienacht
+uv run gfart sync /Volumes/GAMEFRAME --stock v2 --system-only --only railway,christmas
 ```
 
 **After that, a sync is all it takes.** Pull, sync, eject:
@@ -108,18 +114,18 @@ What a sync does:
 
 ### Choose what goes on the card
 
-Every theme is a collection: `bahn`, `alp`, `wy`, `bier`, `wienacht`,
-`silvester` and `more`. [collections.ini](collections.ini) adds sets that mix
-themes, such as `winter`, `advent`, `apero` and `schwiiz`. `uv run gfart list`
+Every theme is a collection: `railway`, `alps`, `wine`, `beer`, `christmas`,
+`newyear` and `more`. [collections.ini](collections.ini) adds sets that mix
+themes, such as `winter`, `advent`, `apero` and `swiss`. `uv run gfart list`
 shows them all with their pieces.
 
 ```sh
-uv run gfart sync /Volumes/GAMEFRAME --only winter,silvester
-uv run gfart sync /Volumes/GAMEFRAME                # keeps to winter and silvester
+uv run gfart sync /Volumes/GAMEFRAME --only winter,newyear
+uv run gfart sync /Volumes/GAMEFRAME                # keeps to winter and newyear
 uv run gfart sync /Volumes/GAMEFRAME --all          # everything again
 ```
 
-`--only` also takes single folder names (`--only alp,kafi`). The card
+`--only` also takes single folder names (`--only alps,cafe`). The card
 remembers the choice in `GFART.TXT`, so a plain sync after `git pull` brings
 new pieces of those collections and nothing else. Pieces outside the choice
 are removed from the card; the stock art and your own folders stay.
@@ -143,7 +149,7 @@ also in [docs/ai-prompt.md](docs/ai-prompt.md), for use without the simulator.
 
 **As text.** A piece is a plain text file: a few settings, then each frame as
 16 rows of 16 characters, one character per LED. `.` is off, and every other
-character is a colour from the palette. [pieces/kafi.txt](pieces/kafi.txt) is
+character is a colour from the palette. [pieces/cafe.txt](pieces/cafe.txt) is
 an example:
 
 ```text
@@ -159,7 +165,7 @@ colors: 1=#c08040
 
 Save it as `pieces/<name>.txt`, then `uv run gfart build` turns it into
 `art/<name>/`. `colors` adds colours that are not in the palette, and
-`theme: alp` (or another theme) files it under that heading.
+`theme: alps` (or another theme) files it under that heading.
 
 **A collection.** A new set is a section in
 [collections.ini](collections.ini): a name, a title and the folders in it.
@@ -222,7 +228,7 @@ moveY = 0
 loop = true
 # start and end off screen
 panoff = true
-nextFolder = zug
+nextFolder = train
 ```
 
 Comments go on their own line. The firmware would read a comment after a
@@ -237,6 +243,12 @@ well. Very dark shades either disappear or come out brighter than you expect,
 and black is simply off. Large white areas are dazzling and draw a lot of
 current, so keep them small. The palette in `gfart/canvas.py` follows these
 rules.
+
+## Trademarks
+
+The SBB logo in `sbb` is a registered trademark of SBB AG (Swiss Federal
+Railways). The CC BY 4.0 licence of the other art does not cover it, and SBB's
+own rules for its logo apply. No other company's logo or design is drawn.
 
 ## Development
 
@@ -260,5 +272,5 @@ The code is under the [MIT License](LICENSE). The art is under
 
 Game Frame is a product of LEDSEQ, and this project has no connection to it.
 The stock card that `--stock` downloads comes from LEDSEQ's firmware
-repositories and is not part of this one. The railway pieces show generic
-trains and carry no railway company's logo or trademark.
+repositories and is not part of this one. Apart from `sbb` (see Trademarks),
+the railway pieces show generic trains and carry no railway company's logo.

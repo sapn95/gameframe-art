@@ -111,10 +111,10 @@ def test_the_committed_art_matches_the_generator(tmp_path):
 def test_build_writes_and_prunes(tmp_path):
     first = build.build(tmp_path)
     assert first
-    (tmp_path / "zug" / "999.bmp").write_bytes(b"x")
+    (tmp_path / "train" / "999.bmp").write_bytes(b"x")
     (tmp_path / "mine").mkdir()
-    assert build.build(tmp_path, check=True) == ["zug/999.bmp (stale)"]
-    assert build.build(tmp_path) == ["zug/999.bmp (stale)"]
+    assert build.build(tmp_path, check=True) == ["train/999.bmp (stale)"]
+    assert build.build(tmp_path) == ["train/999.bmp (stale)"]
     assert build.build(tmp_path) == []
     assert (tmp_path / "mine").is_dir()  # hand-made folders are not touched
 
@@ -122,7 +122,7 @@ def test_build_writes_and_prunes(tmp_path):
 @pytest.mark.parametrize(
     ("name", "ok"),
     [
-        ("zug", True),
+        ("train", True),
         ("a_b9", True),
         ("toolongname", False),
         ("Zug", False),
@@ -154,7 +154,7 @@ def test_ini_errors(text, message):
 
 def test_ini_accepts_the_stock_keys():
     text = "# comment\n[animation]\nhold = 50\nloop = true\nfinish = false\n[translate]\nmoveX = -1\n"
-    text += "moveY = 0\nloop = true\npanoff = true\nnextFolder = zug\n"
+    text += "moveY = 0\nloop = true\npanoff = true\nnextFolder = train\n"
     assert layout.check_ini(text) == []
 
 
