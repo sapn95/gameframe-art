@@ -137,7 +137,7 @@
           <li>Copy that folder to the top level of the card, next to <code>00system</code>. If the card already has a folder of that name, delete it first: copying into it would keep its old frames.</li>
           <li>On a Mac, run this before you eject, or the frame shows the hidden folders macOS adds as empty slots: <code>dot_clean -m /Volumes/GAMEFRAME; rm -rf /Volumes/GAMEFRAME/{.fseventsd,.Spotlight-V100,.Trashes,.TemporaryItems}</code></li>
         </ol>
-        <p>With <a href="https://github.com/sapn95/gameframe-art#put-it-on-a-card">gfart</a> it is simpler: save the text into <code>pieces/</code>, then <code>uv run gfart build</code> and <code>uv run gfart sync /Volumes/GAMEFRAME --eject</code> (<code>--eject</code> is for macOS; elsewhere leave it out and unmount the card yourself). A card synced with <code>--only</code> keeps to its choice: add the piece to it, as in <code>--only winter,myart</code>.</p>
+        <p>With <a href="https://github.com/sapn95/gameframe-art#put-it-on-a-card">gfart</a> it is simpler: give the piece a name no gallery piece has (gfart stops on a second <code>fondue</code>), save the text into <code>pieces/</code>, then <code>uv run gfart build</code> and <code>uv run gfart sync /Volumes/GAMEFRAME --eject</code> (<code>--eject</code> is for macOS; elsewhere leave it out and unmount the card yourself). A card synced with <code>--only</code> keeps to its choice: add the piece to it, as in <code>--only winter,myart</code>.</p>
       </details>
       <p class="muted">"Add it to gameframe-art" copies the piece as text and opens a form on GitHub. Paste it there; once it is in, everyone gets it with their next sync.</p>
     </div>

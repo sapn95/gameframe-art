@@ -80,7 +80,7 @@
       }
     };
 
-    const lines = text.split(/\r\n|\r|\n/); // as Python's splitlines()
+    const lines = text.split(/\r\n|[\n\v\f\r\x1c-\x1e\x85\u2028\u2029]/); // as Python's splitlines()
     // When the answer has code fences, only what is inside them counts.
     const fenced = lines.some((l) => l.trim().startsWith("```"));
     let inside = false;
@@ -314,7 +314,7 @@
   function patchIni(text, changes) {
     const eol = text && text.includes("\r\n") ? "\r\n" : "\n";
     const lines = text ? text.replace(/(\r?\n)+$/, "").split(/\r?\n/) : [];
-    let start = lines.findIndex((l) => /^\s*\[animation\]\s*$/.test(l));
+    let start = lines.findIndex((l) => /^\s*\[animation\]\s*([#;].*)?$/.test(l));
     if (start < 0) {
       if (lines.length) lines.push("");
       lines.push("[animation]");
