@@ -340,3 +340,55 @@ def test_filesystem_on_linux_reads_escaped_mount_points(monkeypatch, tmp_path):
     assert sync.filesystem(tmp_path) == "ext4"
     monkeypatch.setattr(sync, "PROC_MOUNTS", tmp_path / "missing")
     assert sync.filesystem(card) is None
+
+
+def test_interrupted_sync_can_be_repeated(art, card, monkeypatch):
+    calls = []
+    real = sync._copy_tree
+
+    def flaky(src, dst, dry_run, log, label):
+        calls.append(label)
+        if label == "prost":
+            raise OSError("card pulled")
+        real(src, dst, dry_run, log, label)
+
+    monkeypatch.setattr(sync, "_copy_tree", flaky)
+    with pytest.raises(OSError):
+        sync.sync(art, card, force=True)
+    monkeypatch.setattr(sync, "_copy_tree", real)
+    sync.sync(art, card, force=True)
+    assert (card / "prost" / "0.bmp").exists()
+
+
+def test_case_variants_are_replaced_on_case_sensitive_folders(art, card, monkeypatch):
+    sync.sync(art, card, force=True)
+    folder = card / "zug"
+    data = (folder / "0.bmp").read_bytes()
+    (folder / "0.bmp").unlink()
+    (folder / "0.BMP").write_bytes(data)
+    log = sync.sync(art, card, force=True)
+    assert "remove zug/0.BMP" in log
+    assert [p.name for p in folder.iterdir() if p.name.casefold() == "0.bmp"] == ["0.bmp"]
+
+
+def test_format_fails_closed_without_a_boot_disk(monkeypatch):
+    _diskutil(monkeypatch, {"disk4": CARD_INFO})
+    with pytest.raises(sync.SyncError, match="refusing"):
+        sync.format_card("disk4", "GAMEFRAME", "disk4")
+
+
+def test_cli_wants_an_art_folder_and_keeps_previews_out_of_it(tmp_path, art, capsys):
+    assert cli.main(["--art", str(tmp_path / "none"), "check"]) == 1
+    assert "from a checkout" in capsys.readouterr().err
+    assert cli.main(["--art", str(art), "preview", "--out", str(art / "previews")]) == 1
+    (art / "empty").mkdir()
+    assert cli.main(["--art", str(art), "preview", "--out", str(tmp_path / "p")]) == 0
+
+
+def test_import_overwrite_keeps_credits(tmp_path):
+    folder = tmp_path / "art" / "x"
+    importer.write_folder([Frame(), Frame()], 90, folder)
+    (folder / "credits.txt").write_text("me")
+    importer.write_folder([Frame()], None, folder, overwrite=True)
+    assert sorted(p.name for p in folder.iterdir()) == ["0.bmp", "credits.txt"]
+    assert not any(p.name.startswith(".x-") for p in folder.parent.iterdir())

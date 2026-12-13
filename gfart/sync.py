@@ -133,8 +133,16 @@ def _copy_tree(src: Path, dst: Path, dry_run: bool, log: list[str], label: str) 
     present = {p.name: p for p in dst.iterdir()} if dst.is_dir() else {}
     # FAT does not tell 0.BMP from 0.bmp: compare names the way the card does.
     wanted_folded = {name.casefold() for name in wanted}
+    by_fold = {name.casefold(): name for name in present}
     for name, path in sorted(wanted.items()):
         target = dst / name
+        variant = by_fold.get(name.casefold())
+        if variant is not None and variant != name and (dst / variant).is_file():
+            # 0.BMP where 0.bmp belongs: on a case-sensitive folder both would
+            # stay, on FAT the write below would keep the old spelling.
+            log.append(f"remove {label}/{variant}")
+            if not dry_run:
+                (dst / variant).unlink()
         if path.is_dir():
             _copy_tree(path, target, dry_run, log, f"{label}/{name}")
         elif not target.is_file() or target.read_bytes() != path.read_bytes():
@@ -221,11 +229,15 @@ def sync(
     stock = stock or {}
     ours = _preflight(art, card, stock, force, adopt)
     before = _owned(card)
+    manifest = card / MANIFEST
+    if not dry_run:
+        # Claim the folders before writing them, so a sync that stops half way
+        # can be repeated without its own folders looking foreign.
+        manifest.write_text("".join(f"{name}\n" for name in sorted(before | set(ours))))
     log: list[str] = []
     for name, path in {**stock, **ours}.items():
         _copy_tree(path, card / name, dry_run, log, name)
 
-    manifest = card / MANIFEST
     for name in sorted(before - set(ours)):
         # Only names this tool could have written: a hand-edited manifest must
         # not be able to point the delete at 00system, a stock folder or a path.
@@ -262,7 +274,8 @@ def format_card(disk: str, name: str, confirm: str | None) -> str:
     whole = info.get("ParentWholeDisk") or info.get("DeviceIdentifier")
     boot = (_diskutil_info("/") or {}).get("ParentWholeDisk")
     removable = info.get("RemovableMediaOrExternalDevice") or info.get("Removable") or info.get("Ejectable")
-    if not removable or whole == boot:
+    # Fail closed: without a known boot disk there is nothing to compare with.
+    if not removable or not boot or not whole or whole == boot:
         raise SyncError(f"{whole} is not a removable card; refusing to erase it")
     size_gb = info.get("TotalSize", info.get("Size", 0)) / 1e9
     plan = f"erase {whole} ({size_gb:.1f} GB, {info.get('MediaName') or 'unknown media'}) as FAT32 {name!r}"

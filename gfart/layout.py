@@ -115,7 +115,7 @@ class Report:
 
 def check_name(name: str) -> list[str]:
     errors = []
-    if not NAME.match(name):
+    if not NAME.fullmatch(name):
         errors.append("folder name must be 1-8 characters of a-z, 0-9 or _")
     elif "0" in name[:2]:
         errors.append("the firmware skips folders with 0 as first or second character")
