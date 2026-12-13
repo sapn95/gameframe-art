@@ -282,9 +282,11 @@ def sync(
     stock = stock or {}
     chosen = None if everything else (only if only else selection(card) if card.is_dir() else None)
     wanted = collections.resolve(chosen, art, strict=bool(only)) if chosen else None
-    if chosen and not only and not wanted:
-        # Every remembered name is gone, after a rename say: an empty choice
-        # would clear the card, so ask for a new one instead.
+    if chosen and not wanted:
+        # An empty choice would clear the card: say so instead.
+        if only:
+            raise SyncError(f"--only {','.join(chosen)} covers no folder in art/; gfart list shows what there is")
+        # Every remembered name is gone, after a rename say.
         raise SyncError(
             f"the card was synced with --only {','.join(chosen)}, and none of that exists any more; "
             "pass --only with a new choice (gfart list shows them) or --all"

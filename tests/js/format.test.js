@@ -181,6 +181,7 @@ test("patchIni changes [animation] values and keeps every other line", () => {
   );
   assert.equal(PF.patchIni("[translate]\nmoveX = 16\n", { loop: "false" }), "[translate]\nmoveX = 16\n\n[animation]\nloop = false\n");
   assert.equal(PF.patchIni("", { hold: "120" }), "[animation]\nhold = 120\n");
+  assert.equal(PF.patchIni("[animation]\nHold = 90\n[translate]\nhold = 5\n", { hold: "200" }), "[animation]\nhold = 200\n[translate]\nhold = 5\n");
 });
 
 test("a label in prose is no setting, a lone unknown key is", () => {

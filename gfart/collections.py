@@ -102,6 +102,8 @@ def resolve(names: list[str], art: Path, path: Path = COLLECTIONS, *, strict: bo
         if name in known and name in folders and not known[name].theme:
             raise ValueError(f"{name!r} is both a folder and a set in collections.ini; rename the set")
         if name in known:
+            if strict and not known[name].pieces:
+                raise ValueError(f"collection {name!r} lists no pieces; gfart check shows what is wrong")
             missing = [p for p in known[name].pieces if p not in folders]
             if strict and missing:
                 # An empty or short selection would remove folders from the card.
