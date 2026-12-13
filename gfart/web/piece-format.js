@@ -80,7 +80,7 @@
       }
     };
 
-    const lines = text.split(/\r?\n/);
+    const lines = text.split(/\r\n|\r|\n/); // as Python's splitlines()
     // When the answer has code fences, only what is inside them counts.
     const fenced = lines.some((l) => l.trim().startsWith("```"));
     let inside = false;
@@ -107,9 +107,11 @@
       }
       let pixels = row(line);
       if (pixels !== null && (block.length === 0 || block.length === SIZE) && pixels.length !== SIZE) {
-        // A short remark before or after a frame, such as "Sure!", is not a row.
+        // A short remark before or after a frame, such as "Sure!", is prose;
+        // a row that is mostly pixels, such as "................X", is a row
+        // of the wrong width and gets its error.
         const known = (c) => c === "." || has(palette, c) || has(piece.colours, c);
-        if (![...pixels].every(known)) pixels = null;
+        if ([...pixels].filter(known).length * 4 < pixels.length * 3) pixels = null;
       }
       if (pixels !== null) block.push([n, pixels]);
       return undefined;
@@ -180,6 +182,7 @@
     for (const key of ["name", "title", "theme"]) if (piece[key]) head.push(`${key}: ${piece[key]}`);
     const many = piece.frames.length > 1;
     const hold = piece.hold === null || piece.hold === undefined ? null : piece.hold;
+    if (hold !== null && hold > MAX_HOLD) throw new Error(`hold ${hold} is more than the text format takes (${MAX_HOLD} ms)`);
     if (many || hold !== null) head.push(`hold: ${hold === null ? 100 : hold}`);
     if (many || !piece.loop) head.push(`loop: ${piece.loop ? "true" : "false"}`);
     if (piece.finish) head.push("finish: true");
@@ -321,7 +324,7 @@
     while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
     while (end > start + 1 && !lines[end - 1].trim()) end--; // before the blank lines
     for (const [key, value] of Object.entries(changes)) {
-      const at = lines.findIndex((l, i) => i > start && i < end && new RegExp(`^\\s*${key}\\s*=`, "i").test(l));
+      const at = lines.findIndex((l, i) => i > start && i < end && new RegExp(`^\\s*${key}\\s*[=:]`, "i").test(l));
       if (at >= 0) lines[at] = `${key} = ${value}`;
       else lines.splice(end++, 0, `${key} = ${value}`);
     }

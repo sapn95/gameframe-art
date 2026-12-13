@@ -376,7 +376,11 @@
       return;
     }
     stroke = { last: at, value: erase ? 0 : colour, frame, pointer: e.pointerId, changed: false };
-    panel.setPointerCapture(e.pointerId);
+    try {
+      panel.setPointerCapture(e.pointerId);
+    } catch {
+      /* the pointer is already gone; the stroke still paints this pixel */
+    }
     if (paint(at[0], at[1])) edited(true);
     else drawPanel();
   });
@@ -620,7 +624,14 @@
     const buttons = $("strip").children;
     for (let i = 0; i < buttons.length; i++) buttons[i].setAttribute("aria-selected", String(i === current));
     const active = buttons[current];
-    if (active && !playing) active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (active && !playing) {
+      // Sideways in the strip only: scrolling the page would move the panel
+      // under a finger that is drawing.
+      const strip = $("strip");
+      const left = active.offsetLeft - strip.offsetLeft;
+      if (left < strip.scrollLeft) strip.scrollLeft = left;
+      else if (left + active.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + active.offsetWidth - strip.clientWidth;
+    }
   }
 
   // ---- gallery ------------------------------------------------------------
@@ -839,8 +850,9 @@
     try {
       const piece = PF.parse(text, PALETTE);
       if (!confirmReplace()) return;
-      // A revision of the drawing (same name) keeps the credits it came with.
-      const kept = piece.name && piece.name === work.name ? credit : null;
+      // A revision of the drawing keeps the credits it came with: an answer
+      // with the same name, or one without a name, as AI answers often are.
+      const kept = !piece.name || piece.name === work.name ? credit : null;
       load(piece, null);
       credit = kept;
       dirty = true;
@@ -1001,6 +1013,7 @@
         return redo();
       }
       if (mod || e.altKey) return undefined;
+      if (activeTab !== "draw" && e.key.length === 1 && e.key !== " ") return undefined; // letters edit: Draw only
       const keys = {
         " ": () => (playing ? stop() : play()),
         ArrowLeft: () => go(-1),
