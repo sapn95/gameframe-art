@@ -87,7 +87,7 @@ def test_parse_errors_name_the_line(text, message):
 
 def test_parse_limits_the_frame_count(monkeypatch):
     monkeypatch.setattr(textart, "MAX_FRAMES", 1)
-    with pytest.raises(textart.TextArtError, match="2 frames; 1 at most"):
+    with pytest.raises(textart.TextArtError, match="more than 1 frames; 1 at most"):
         textart.parse(frame_text() + "\n\n" + frame_text())
 
 
@@ -398,3 +398,42 @@ def test_site_keeps_the_files_of_animations_that_pan(tmp_path):
     pieces = {p["name"]: p for p in site.data(art)["pieces"]}
     assert "config.ini" in pieces["zug"]["raw"]
     assert "raw" not in pieces["kafi"]
+
+
+def test_parser_review_cases():
+    with pytest.raises(textart.TextArtError, match="colors needs entries like 1=#ff8800, and nothing else"):
+        textart.parse("colors: 1=#112233 2=#abcdeg\n" + frame_text())
+    assert textart.parse("colors: 1 = #112233, 2=#445566\n" + frame_text("1" * 16)).frames
+    with pytest.raises(textart.TextArtError, match="line 1: hold must be"):
+        textart.parse("hold: " + "9" * 5000 + "\n" + frame_text())
+    assert len(textart.parse("Sure!\n" + frame_text()).frames) == 1
+    with pytest.raises(textart.TextArtError, match="15 pixels"):
+        textart.parse("R" * 15 + "\n" + "\n".join(frame_text().splitlines()[1:]))
+
+
+def test_collections_refuse_a_set_with_missing_pieces(tmp_path):
+    from gfart import collections
+
+    art = tmp_path / "art"
+    build.build(art)
+    sets = tmp_path / "c.ini"
+    sets.write_text("[typo]\npieces = zug, schneemaa\n")
+    with pytest.raises(ValueError, match="collection 'typo' names schneemaa"):
+        collections.resolve(["typo"], art, sets)
+    assert collections.resolve(["typo"], art, sets, strict=False) == {"zug"}
+
+
+def test_site_leaves_no_less_than_sign_in_the_data(tmp_path, monkeypatch):
+    from gfart import collections
+
+    art = tmp_path / "art"
+    build.build(art)
+    sets = tmp_path / "c.ini"
+    sets.write_text("[odd]\ntitle = <!-- <script>\npieces = zug\n")
+    monkeypatch.setattr(collections, "COLLECTIONS", sets)
+    monkeypatch.setattr(collections.load, "__defaults__", (sets,))
+    html = site.page(art)
+    start = html.index('<script id="data" type="application/json">') + len('<script id="data" type="application/json">')
+    data = html[start : html.index("</script>", start)]
+    assert "<" not in data and "\\u003c!-- \\u003cscript>" in data
+    assert json.loads(data)["collections"][-1]["title"] == "<!-- <script>"

@@ -91,6 +91,10 @@ def resolve(names: list[str], art: Path, path: Path = COLLECTIONS, *, strict: bo
     selected: set[str] = set()
     for name in names:
         if name in known:
+            missing = [p for p in known[name].pieces if p not in folders]
+            if strict and missing:
+                # An empty or short selection would remove folders from the card.
+                raise ValueError(f"collection {name!r} names {', '.join(missing)}, which art/ does not have")
             selected.update(known[name].pieces)
         elif name in folders:
             selected.add(name)

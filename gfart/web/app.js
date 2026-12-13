@@ -79,7 +79,12 @@
     // Only while the gallery piece still has these pixels: the site may have
     // changed it since the drawing was saved.
     const candidate = LIBRARY.find((p) => p.raw && p.name === s.origin);
-    const same = candidate && JSON.stringify(candidate.frames) === JSON.stringify(work.frames);
+    const same =
+      candidate &&
+      JSON.stringify(candidate.frames) === JSON.stringify(work.frames) &&
+      (candidate.hold ?? null) === work.hold &&
+      (candidate.loop !== false) === work.loop &&
+      !!candidate.finish === work.finish;
     origin = same ? candidate : null;
   }
   // After undo, redo or a reload: the restored state brings its own origin.
@@ -88,9 +93,12 @@
     edited();
     origin = kept;
   }
+  // At most 200 steps and about 64 MB of text: a 1000-frame piece is big.
+  const UNDO_BUDGET = 64e6;
   function remember() {
     undoStack.push(snapshot());
-    if (undoStack.length > 200) undoStack.shift();
+    let size = undoStack.reduce((sum, s) => sum + s.length, 0);
+    while (undoStack.length > 1 && (undoStack.length > 200 || size > UNDO_BUDGET)) size -= undoStack.shift().length;
     redoStack.length = 0;
   }
   // oneFrame: only the current frame changed, so the strip keeps its other
@@ -377,6 +385,7 @@
   panel.addEventListener("pointerup", endStroke);
   panel.addEventListener("pointercancel", endStroke);
   panel.addEventListener("pointerleave", () => {
+    if (document.activeElement === panel) return; // the keyboard cursor stays
     hover = null;
     drawPanel();
   });
@@ -452,14 +461,14 @@
         current = Math.min(current, work.frames.length - 1);
       }),
     left: () =>
+      current > 0 &&
       change(() => {
-        if (current === 0) return;
         const f = work.frames.splice(current, 1)[0];
         work.frames.splice(--current, 0, f);
       }),
     right: () =>
+      current < work.frames.length - 1 &&
       change(() => {
-        if (current === work.frames.length - 1) return;
         const f = work.frames.splice(current, 1)[0];
         work.frames.splice(++current, 0, f);
       }),
@@ -530,7 +539,9 @@
     playButton.innerHTML = playing ? "&#10074;&#10074;" : "&#9654;";
     playButton.setAttribute("aria-label", playing ? "Pause" : "Play");
     const label = source ? `${source.name}: ${source.title}` : work.name ? `${work.name}${work.title ? ": " + work.title : ""}` : "Your piece";
-    $("status").textContent = `${label} · ${work.frames.length} frame${work.frames.length === 1 ? "" : "s"}${source ? " · from the gallery" : ""}`;
+    if (Date.now() >= flashUntil) {
+      $("status").textContent = `${label} · ${work.frames.length} frame${work.frames.length === 1 ? "" : "s"}${source ? " · from the gallery" : ""}`;
+    }
     document.querySelectorAll(".tile").forEach((t) => t.setAttribute("aria-current", String(!!source && t.dataset.name === source.name)));
     if (light) return highlightStrip();
     if (document.activeElement !== $("hold")) $("hold").value = work.hold ?? 100;
@@ -720,7 +731,9 @@
       window.prompt("Copy this text:", text);
     }
   }
+  let flashUntil = 0;
   function flash(text) {
+    flashUntil = Date.now() + 5000; // playback must not overwrite it at once
     $("status").textContent = text;
   }
 
@@ -821,7 +834,10 @@
       load({ frames: [blank()] }, null);
       showTab("draw");
     });
-    $("custom").addEventListener("input", () => setColour(parseInt($("custom").value.slice(1), 16)));
+    $("custom").addEventListener("input", () => {
+      setColour(parseInt($("custom").value.slice(1), 16));
+      if (tool === "eraser" || tool === "pick") setTool("pen");
+    });
 
     const palette = $("palette");
     for (const p of DATA.palette) {
@@ -959,9 +975,18 @@
       saved = null;
     }
     // A link to a gallery piece must not silently replace last time's drawing.
-    if (wanted && saved && !window.confirm(`Open ${wanted.name}? It replaces the drawing you were working on.`)) {
-      wanted = null;
-      unlink();
+    if (wanted && saved) {
+      if (window.confirm(`Open ${wanted.name}? It replaces the drawing you were working on.`)) {
+        try {
+          localStorage.removeItem(STORE);
+        } catch {
+          /* nothing was kept */
+        }
+        saved = null;
+      } else {
+        wanted = null;
+        unlink();
+      }
     }
     if (wanted) {
       load(wanted, wanted);

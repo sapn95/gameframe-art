@@ -83,7 +83,9 @@ pre { white-space: pre-wrap; background: #0f1013; border: 1px solid var(--line);
 details { margin: .8rem 0; }
 summary { cursor: pointer; color: var(--muted); }
 .foot { max-width: 1200px; margin: 1rem auto 2rem; padding: 0 1.5rem; color: var(--muted); font-size: 13px; }
-@media (max-width: 760px) { .stage { position: static; } .layout { padding: .75rem; } }
+/* .stage (540px) + gap + .side (380px) + padding: below that the columns stack. */
+@media (max-width: 1000px) { .stage { position: static; } }
+@media (max-width: 760px) { .layout { padding: .75rem; } }
 .collect { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .2rem 1rem .6rem; margin-bottom: 1rem; }
 .collect h3 { margin-top: .8rem; }
 .collect p { margin: .3rem 0; }
