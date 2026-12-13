@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 
 import pytest
 
@@ -367,3 +368,23 @@ def test_dump_keeps_to_the_frame_limit(monkeypatch):
     monkeypatch.setattr(textart, "MAX_FRAMES", 1)
     with pytest.raises(ValueError, match="takes 1 at most"):
         textart.dump(textart.TextPiece([Frame(), Frame()]))
+
+
+def test_a_backtick_cannot_name_a_colour():
+    with pytest.raises(textart.TextArtError, match="cannot name a colour"):
+        textart.parse("colors: `=#ff0000\n" + frame_text())
+
+
+def test_site_keeps_credits_and_the_settings_of_a_still(tmp_path):
+    art = tmp_path / "art"
+    build.build(art)
+    for name in ("zug", "kafi"):
+        (art / name / "credits.txt").write_text("Drawn by someone\n")
+    still = art / "stern"
+    still.mkdir()
+    shutil.copy(art / "zug" / "0.bmp", still / "0.bmp")
+    (still / "config.ini").write_text("[animation]\nhold = 2000\n")
+    pieces = {p["name"]: p for p in site.data(art)["pieces"]}
+    assert "credits.txt" in pieces["zug"]["raw"] and len(pieces["zug"]["raw"]) == 66
+    assert set(pieces["stern"]["raw"]) == {"0.bmp", "config.ini"}
+    assert "raw" not in pieces["chue"]

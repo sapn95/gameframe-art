@@ -44,9 +44,12 @@
 
   // ---- the piece being shown and edited ----------------------------------
 
-  const work = { name: "", title: "", hold: 120, loop: true, finish: false, frames: [blank()] };
+  const work = { name: "", title: "", theme: "", hold: null, loop: true, finish: false, frames: [blank()] };
   let current = 0;
   let source = null; // the library piece shown, until the first edit
+  // The gallery piece whose original card files still match the drawing:
+  // a rename or a new title keeps them, a pixel or setting edit does not.
+  let origin = null;
   let dirty = false;
   let playing = false;
   let timer = null;
@@ -63,7 +66,15 @@
   }
   function restore(text) {
     const s = JSON.parse(text);
-    Object.assign(work, { name: s.name, title: s.title, hold: s.hold, loop: s.loop, finish: s.finish, frames: s.frames });
+    Object.assign(work, {
+      name: s.name,
+      title: s.title,
+      theme: s.theme || "",
+      hold: s.hold ?? null,
+      loop: s.loop,
+      finish: s.finish,
+      frames: s.frames,
+    });
     current = Math.min(s.current, work.frames.length - 1);
   }
   function remember() {
@@ -71,12 +82,15 @@
     if (undoStack.length > 200) undoStack.shift();
     redoStack.length = 0;
   }
-  function edited() {
+  // oneFrame: only the current frame changed, so the strip keeps its other
+  // thumbnails (a 1000-frame piece would otherwise redraw them all per click).
+  function edited(oneFrame) {
     dirty = true;
     source = null;
+    origin = null;
     unlink();
     save();
-    render();
+    render(false, oneFrame);
   }
   // Once edited, the drawing is no longer the gallery piece in the URL; a
   // reload must bring back the drawing, not the original.
@@ -87,49 +101,73 @@
   function touched() {
     dirty = true;
     source = null;
+    origin = null;
     unlink();
     save();
     drawPanel();
-    const button = $("strip").children[current];
-    if (button) thumb(button.querySelector("canvas"), work.frames[current]);
+    refreshThumb();
+  }
+  function refreshThumb() {
+    const strip = $("strip");
+    if (strip.children.length !== work.frames.length) return renderStrip();
+    thumb(strip.children[current].querySelector("canvas"), work.frames[current]);
+    return highlightStrip();
   }
   function undo() {
     if (!undoStack.length) return;
+    if (playing) stop();
     redoStack.push(snapshot());
     restore(undoStack.pop());
     edited();
   }
   function redo() {
     if (!redoStack.length) return;
+    if (playing) stop();
     undoStack.push(snapshot());
     restore(redoStack.pop());
     edited();
   }
 
   let saveTimer = null;
+  function write() {
+    saveTimer = null;
+    let kept = true;
+    try {
+      localStorage.setItem(STORE, snapshot());
+    } catch {
+      kept = false; // private mode or full
+    }
+    $("store-warning").hidden = kept;
+  }
   function save() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(STORE, snapshot());
-      } catch {
-        /* private mode or full: the drawing just is not kept */
-      }
-    }, 300);
+    saveTimer = setTimeout(write, 300);
+  }
+  // A reload right after an edit must not lose it.
+  function flush() {
+    if (saveTimer === null) return;
+    clearTimeout(saveTimer);
+    write();
+  }
+  function cancelSave() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
   }
 
   function load(piece, from) {
     stop();
     stroke = null;
-    clearTimeout(saveTimer); // a pending save belongs to the drawing being replaced
+    cancelSave(); // a pending save belongs to the drawing being replaced
     work.name = piece.name || "";
     work.title = piece.title || "";
-    work.hold = piece.hold || (piece.frames.length > 1 ? 100 : 120);
+    work.theme = piece.theme || "";
+    work.hold = piece.hold ?? (piece.frames.length > 1 ? 100 : null);
     work.loop = piece.loop !== false;
     work.finish = !!piece.finish;
     work.frames = piece.frames.map((f) => f.slice());
     current = 0;
     source = from || null;
+    origin = from && from.raw ? from : null;
     dirty = false;
     undoStack.length = 0;
     redoStack.length = 0;
@@ -140,7 +178,7 @@
   function confirmReplace() {
     if (!dirty) return true;
     if (!window.confirm("Replace your drawing? It is not saved anywhere else. (Undo cannot bring it back.)")) return false;
-    clearTimeout(saveTimer);
+    cancelSave();
     try {
       localStorage.removeItem(STORE);
     } catch {
@@ -217,14 +255,14 @@
     else if (work.loop) current = 0;
     else return stop();
     render(true);
-    timer = setTimeout(tick, Math.max(20, work.hold || 100));
+    timer = setTimeout(tick, Math.max(20, work.hold ?? 100));
     return undefined;
   }
   function play() {
     if (playing || work.frames.length < 2) return;
     playing = true;
     if (!work.loop && current === work.frames.length - 1) current = 0;
-    timer = setTimeout(tick, Math.max(20, work.hold || 100));
+    timer = setTimeout(tick, Math.max(20, work.hold ?? 100));
     render(true);
   }
   function stop() {
@@ -280,6 +318,7 @@
   let stroke = null;
   panel.addEventListener("contextmenu", (e) => e.preventDefault());
   panel.addEventListener("pointerdown", (e) => {
+    if (stroke) return; // a second finger while the first one draws
     const at = cellAt(e);
     if (!at) return;
     if (playing) stop();
@@ -294,15 +333,16 @@
     remember();
     if (tool === "fill" && !erase) {
       fill(frame, at[0], at[1], colour);
-      edited();
+      edited(true);
       return;
     }
-    stroke = { last: at, value: erase ? 0 : colour, frame };
+    stroke = { last: at, value: erase ? 0 : colour, frame, pointer: e.pointerId };
     frame[at[1] * SIZE + at[0]] = stroke.value;
     panel.setPointerCapture(e.pointerId);
-    edited();
+    edited(true);
   });
   panel.addEventListener("pointermove", (e) => {
+    if (stroke && e.pointerId !== stroke.pointer) return;
     const at = cellAt(e);
     const moved = String(at) !== String(hover);
     hover = at;
@@ -318,9 +358,10 @@
       drawPanel();
     }
   });
-  const endStroke = () => {
-    if (stroke) render();
+  const endStroke = (e) => {
+    if (!stroke || e.pointerId !== stroke.pointer) return;
     stroke = null;
+    render(false, true);
   };
   panel.addEventListener("pointerup", endStroke);
   panel.addEventListener("pointercancel", endStroke);
@@ -352,7 +393,7 @@
         remember();
         if (tool === "fill") fill(frame, x, y, colour);
         else frame[y * SIZE + x] = tool === "eraser" ? 0 : colour;
-        edited();
+        edited(true);
       }
     } else {
       return;
@@ -471,7 +512,7 @@
 
   // ---- rendering the controls ---------------------------------------------
 
-  function render(light) {
+  function render(light, oneFrame) {
     drawPanel();
     $("counter").textContent = `${current + 1} / ${work.frames.length}`;
     const playButton = $("play");
@@ -481,7 +522,7 @@
     $("status").textContent = `${label} · ${work.frames.length} frame${work.frames.length === 1 ? "" : "s"}${source ? " · from the gallery" : ""}`;
     document.querySelectorAll(".tile").forEach((t) => t.setAttribute("aria-current", String(!!source && t.dataset.name === source.name)));
     if (light) return highlightStrip();
-    if (document.activeElement !== $("hold")) $("hold").value = work.hold;
+    if (document.activeElement !== $("hold")) $("hold").value = work.hold ?? 100;
     $("loop").checked = work.loop;
     $("finish").checked = work.finish;
     if (document.activeElement !== $("name")) $("name").value = work.name;
@@ -490,7 +531,8 @@
     list($("name-errors"), errors.length ? errors : ["Good name."], errors.length ? "" : "ok");
     renderSet();
     list($("warnings"), warnings());
-    renderStrip();
+    if (oneFrame) refreshThumb();
+    else renderStrip();
     return undefined;
   }
 
@@ -594,6 +636,7 @@
     $("dl-set").textContent = count ? `Download ${count} piece${count === 1 ? "" : "s"} for the SD card` : "Download for the SD card";
     const names = [...chosen];
     $("set-cmd").textContent = "uv run gfart sync /Volumes/GAMEFRAME" + (names.length ? " --only " + names.join(",") : "");
+    $("set-note").textContent = own ? `(gallery pieces only: ${work.name} is in the zip, not in gfart)` : "";
     const inSet = new Set(pieces.map((p) => p.name));
     document.querySelectorAll(".tile").forEach((t) => t.classList.toggle("out", chosen.size > 0 && !inSet.has(t.dataset.name)));
     try {
@@ -638,7 +681,7 @@
   function downloadSet() {
     const pieces = chosenPieces();
     const files = pieces.flatMap((p) => filesFor(p, p.name));
-    if (!$("mine-row").hidden && $("mine").checked) files.push(...PF.cardFiles(work, work.name));
+    if (!$("mine-row").hidden && $("mine").checked) files.push(...filesFor(origin || work, work.name));
     const label = [...chosen].join("-") || work.name;
     download(`gameframe-art-${label}.zip`, PF.zip(files), "application/zip");
     flash(`Downloaded ${files.filter((f) => f.name.endsWith("/0.bmp")).length} folders: unzip and copy them onto the card.`);
@@ -649,7 +692,10 @@
   let activeTab = "gallery";
   function showTab(name) {
     activeTab = name;
-    document.querySelectorAll('[role="tab"]').forEach((t) => t.setAttribute("aria-selected", String(t.id === "t-" + name)));
+    document.querySelectorAll('[role="tab"]').forEach((t) => {
+      t.setAttribute("aria-selected", String(t.id === "t-" + name));
+      t.tabIndex = t.id === "t-" + name ? 0 : -1;
+    });
     document.querySelectorAll('[role="tabpanel"]').forEach((p) => (p.hidden = p.id !== "tab-" + name));
   }
 
@@ -718,6 +764,19 @@
 
   function wire() {
     document.querySelectorAll('[role="tab"]').forEach((t) => t.addEventListener("click", () => showTab(t.id.slice(2))));
+    const tablist = document.querySelector('[role="tablist"]');
+    tablist.addEventListener("keydown", (e) => {
+      const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+      const i = tabs.indexOf(document.activeElement);
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (i < 0 || next === undefined) return;
+      e.preventDefault();
+      e.stopPropagation(); // not the frame keys
+      const tab = tabs[(next + tabs.length) % tabs.length];
+      tab.focus();
+      showTab(tab.id.slice(2));
+    });
+    window.addEventListener("pagehide", flush);
     $("play").addEventListener("click", () => (playing ? stop() : play()));
     $("prev").addEventListener("click", () => go(-1));
     $("next").addEventListener("click", () => go(1));
@@ -748,7 +807,7 @@
     $("redo").addEventListener("click", redo);
     $("restart").addEventListener("click", () => {
       if (!confirmReplace()) return;
-      load({ frames: [blank()], hold: 120 }, null);
+      load({ frames: [blank()] }, null);
       showTab("draw");
     });
     $("custom").addEventListener("input", () => setColour(parseInt($("custom").value.slice(1), 16)));
@@ -791,13 +850,17 @@
     });
 
     for (const key of ["name", "title"]) {
+      let fresh = true;
+      $(key).addEventListener("focus", () => (fresh = true));
       $(key).addEventListener("input", () => {
+        if (fresh) remember(); // one undo step for the whole edit of the field
+        fresh = false;
         work[key] = key === "name" ? $(key).value.trim().toLowerCase() : $(key).value;
         dirty = true;
-        source = null;
+        source = null; // origin stays: the card files hold neither name nor title
         unlink();
         save();
-        render();
+        render(false, true);
       });
     }
     for (const key of ["loop", "finish"]) {
@@ -809,7 +872,7 @@
     }
     $("dl-zip").addEventListener("click", () => {
       if (!needName()) return;
-      download(`${work.name}.zip`, PF.zip(filesFor(source || work, work.name)), "application/zip");
+      download(`${work.name}.zip`, PF.zip(filesFor(origin || work, work.name)), "application/zip");
       flash(`Downloaded ${work.name}.zip: unzip it and copy the folder onto the card.`);
     });
     $("dl-txt").addEventListener("click", () => {

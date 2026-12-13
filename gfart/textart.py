@@ -104,7 +104,7 @@ class _Reader:
             if not found:
                 self.errors.append(f"line {n}: colors needs entries like 1=#ff8800")
             for char, code in found:
-                if char in ".#:=":
+                if char in ".#:=`":
                     self.errors.append(f"line {n}: {char!r} cannot name a colour")
                 else:
                     self.piece.colours[char] = _hex(code)

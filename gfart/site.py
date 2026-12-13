@@ -76,9 +76,12 @@ def data(art: Path) -> dict[str, object]:
         sizes = {bmp.decode(p.read_bytes())[:2] for p in paths}
         # The panel shows the top left 16x16 of a larger image; downloads
         # need the files themselves, or the folder would no longer pan.
+        # The same for credits and for a still image with settings, which the
+        # browser would not write again.
+        extras = sorted(p for p in folder.iterdir() if p.is_file() and layout.EXTRA_FILES.match(p.name))
         raw = None
-        if sizes != {(16, 16)}:
-            files = [*paths, *folder.glob("config.ini")]
+        if sizes != {(16, 16)} or any(p.suffix == ".txt" for p in extras) or (len(paths) == 1 and extras):
+            files = [*paths, *extras]
             raw = {p.name: base64.b64encode(p.read_bytes()).decode() for p in files}
         pieces.append(
             {

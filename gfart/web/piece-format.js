@@ -67,7 +67,7 @@
         const found = [...value.matchAll(COLOUR)];
         if (!found.length) errors.push(`line ${n}: colors needs entries like 1=#ff8800`);
         for (const [, char, code] of found) {
-          if (".#:=".includes(char)) errors.push(`line ${n}: '${char}' cannot name a colour`);
+          if (".#:=`".includes(char)) errors.push(`line ${n}: '${char}' cannot name a colour`);
           else piece.colours[char] = parseInt(code, 16);
         }
       }
