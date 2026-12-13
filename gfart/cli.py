@@ -88,8 +88,13 @@ def cmd_import(args: argparse.Namespace) -> int:
 def cmd_preview(args: argparse.Namespace) -> int:
     from . import preview
 
+    out, art = args.out.resolve(), args.art.resolve()
+    if out == art or art in out.parents:
+        raise ValueError(f"{args.out} is inside the art folder; previews go elsewhere")
     args.out.mkdir(parents=True, exist_ok=True)
     for folder in layout.art_folders(args.art):
+        if not any(folder.glob("*.bmp")):
+            continue
         frames = [bmp.top_left(p.read_bytes()) for p in sorted(folder.glob("*.bmp"), key=lambda p: int(p.stem))]
         hold = None
         ini = folder / "config.ini"
@@ -147,6 +152,10 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    if args.command != "format" and not args.art.is_dir():
+        # The art lives in the repository, not in an installed package.
+        print(f"gfart: no art folder at {args.art}; run gfart from a checkout or pass --art", file=sys.stderr)
+        return 1
     try:
         return args.func(args)
     except (sync.SyncError, bmp.BmpError, ValueError) as exc:

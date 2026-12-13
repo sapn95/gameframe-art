@@ -191,3 +191,14 @@ def test_top_left_crops_larger_images():
 
 def test_ini_values_are_literal():
     assert layout.check_ini("[translate]\nnextFolder = 100%\n") == []
+
+
+def test_folder_name_must_match_completely():
+    assert layout.check_name("abcdefgh\n")
+
+
+def test_bmp_offset_must_follow_the_headers():
+    data = bytearray(_bmp())
+    data[10:14] = (0).to_bytes(4, "little")
+    with pytest.raises(bmp.BmpError, match="overlaps"):
+        bmp.decode(bytes(data))

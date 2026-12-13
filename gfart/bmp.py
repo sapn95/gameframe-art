@@ -42,7 +42,9 @@ def decode(data: bytes) -> tuple[int, int, list[list[RGB]]]:
     magic, _size, _r1, _r2, offset = FILE_HEADER.unpack_from(data, 0)
     if magic != b"BM":
         raise BmpError("not a BMP file")
-    _hsize, width, height, planes, depth, compression = struct.unpack_from("<IiiHHI", data, FILE_HEADER.size)
+    hsize, width, height, planes, depth, compression = struct.unpack_from("<IiiHHI", data, FILE_HEADER.size)
+    if hsize < INFO_HEADER.size or offset < FILE_HEADER.size + hsize:
+        raise BmpError("pixel data overlaps the headers")
     if planes != 1:
         raise BmpError(f"{planes} colour planes, expected 1")
     if depth not in (24, 32):

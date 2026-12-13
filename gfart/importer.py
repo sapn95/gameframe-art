@@ -7,6 +7,8 @@ panel shows as off.
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 from pathlib import Path
 
 from . import bmp
@@ -48,12 +50,17 @@ def write_folder(frames: list[Frame], hold: int | None, folder: Path, *, overwri
     if folder.exists() and any(folder.iterdir()) and not overwrite:
         raise ImageError(f"{folder} already has files; pass --overwrite to replace them")
     folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.glob("*.bmp"):
-        old.unlink()
-    for i, frame in enumerate(frames):
-        (folder / f"{i}.bmp").write_bytes(bmp.encode(frame))
-    ini = folder / "config.ini"
-    if len(frames) > 1:
-        ini.write_text(f"[animation]\nhold = {hold or 100}\nloop = true\n")
-    elif ini.exists():
-        ini.unlink()
+    # Write the new frames next to the folder first; the old ones are only
+    # removed once every new file exists. Other files (credits.txt) stay.
+    staging = Path(tempfile.mkdtemp(prefix=f".{folder.name}-", dir=folder.parent))
+    try:
+        for i, frame in enumerate(frames):
+            (staging / f"{i}.bmp").write_bytes(bmp.encode(frame))
+        if len(frames) > 1:
+            (staging / "config.ini").write_text(f"[animation]\nhold = {hold or 100}\nloop = true\n")
+        for old in [*folder.glob("*.bmp"), folder / "config.ini"]:
+            old.unlink(missing_ok=True)
+        for new in staging.iterdir():
+            new.replace(folder / new.name)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
