@@ -50,6 +50,9 @@
   // The gallery piece whose original card files still match the drawing:
   // a rename, a new title or new settings keep them, a pixel edit does not.
   let origin = null;
+  // The credits.txt (base64) of the gallery piece the drawing started from:
+  // unlike origin it stays through edits, since the author is still owed it.
+  let credit = null;
   let dirty = false;
   let playing = false;
   let timer = null;
@@ -75,7 +78,7 @@
     return piece.rawId;
   }
   function snapshot() {
-    return JSON.stringify({ ...work, current, origin: origin ? { name: origin.name, id: rawId(origin) } : null });
+    return JSON.stringify({ ...work, current, credit, origin: origin ? { name: origin.name, id: rawId(origin) } : null });
   }
   function restore(text) {
     const s = JSON.parse(text);
@@ -89,6 +92,7 @@
       frames: s.frames,
     });
     current = Math.min(s.current, work.frames.length - 1);
+    credit = s.credit || null;
     // Only while the gallery piece still has the same files: the site may
     // have changed them since the drawing was saved. Returns the name of a
     // piece whose files changed, for a reload to say so.
@@ -198,6 +202,7 @@
     current = 0;
     source = from || null;
     origin = from && from.raw ? from : null;
+    credit = (from && from.raw && from.raw["credits.txt"]) || null;
     dirty = false;
     undoStack.length = 0;
     redoStack.length = 0;
@@ -310,9 +315,10 @@
     return x >= 0 && y >= 0 && x < SIZE && y < SIZE ? [x, y] : null;
   }
 
+  // Returns whether a pixel changed: a fill with the same colour is no edit.
   function fill(frame, x, y, to) {
     const from = frame[y * SIZE + x];
-    if (from === to) return;
+    if (from === to) return false;
     const todo = [[x, y]];
     while (todo.length) {
       const [px, py] = todo.pop();
@@ -320,6 +326,7 @@
       frame[py * SIZE + px] = to;
       todo.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]);
     }
+    return true;
   }
 
   function line(a, b, each) {
@@ -360,12 +367,14 @@
       setTool("pen");
       return;
     }
-    remember();
     if (tool === "fill" && !erase) {
+      if (frame[at[1] * SIZE + at[0]] === colour) return;
+      remember();
       fill(frame, at[0], at[1], colour);
       edited(true);
       return;
     }
+    remember();
     stroke = { last: at, value: erase ? 0 : colour, frame, pointer: e.pointerId };
     frame[at[1] * SIZE + at[0]] = stroke.value;
     panel.setPointerCapture(e.pointerId);
@@ -421,10 +430,13 @@
         setColour(frame[y * SIZE + x]);
         setTool("pen");
       } else {
-        remember();
-        if (tool === "fill") fill(frame, x, y, colour);
-        else frame[y * SIZE + x] = tool === "eraser" ? 0 : colour;
-        edited(true);
+        const value = tool === "eraser" ? 0 : colour;
+        if (frame[y * SIZE + x] !== value) {
+          remember(); // a pixel that already has the colour is no edit
+          if (tool === "fill") fill(frame, x, y, value);
+          else frame[y * SIZE + x] = value;
+          edited(true);
+        }
       }
     } else {
       return;
@@ -726,10 +738,23 @@
     return files;
   }
 
+  // The drawing's card files. An edited gallery piece keeps its credits.txt,
+  // with a line saying it was changed, as CC BY asks.
+  function ownFiles() {
+    if (origin) return filesFor(origin, work.name, work);
+    const files = PF.cardFiles(work, work.name);
+    if (credit) {
+      const text = new TextDecoder().decode(Uint8Array.from(atob(credit), (c) => c.charCodeAt(0)));
+      const note = text.replace(/\s*$/, "\n") + "Changed in the gameframe-art simulator.\n";
+      files.push({ name: `${work.name}/credits.txt`, data: new TextEncoder().encode(note) });
+    }
+    return files;
+  }
+
   function downloadSet() {
     const pieces = chosenPieces();
     const files = pieces.flatMap((p) => filesFor(p, p.name));
-    if (!$("mine-row").hidden && $("mine").checked) files.push(...filesFor(origin || work, work.name, work));
+    if (!$("mine-row").hidden && $("mine").checked) files.push(...ownFiles());
     const label = [...chosen].join("-") || work.name;
     download(`gameframe-art-${label}.zip`, PF.zip(files), "application/zip");
     flash(`Downloaded ${files.filter((f) => f.name.endsWith("/0.bmp")).length} folders: unzip and copy them onto the card.`);
@@ -925,7 +950,7 @@
     }
     $("dl-zip").addEventListener("click", () => {
       if (!needName()) return;
-      download(`${work.name}.zip`, PF.zip(filesFor(origin || work, work.name, work)), "application/zip");
+      download(`${work.name}.zip`, PF.zip(ownFiles()), "application/zip");
       flash(`Downloaded ${work.name}.zip: unzip it and copy the folder onto the card.`);
     });
     $("dl-txt").addEventListener("click", () => {

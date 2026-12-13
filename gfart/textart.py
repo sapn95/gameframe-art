@@ -93,7 +93,7 @@ class _Reader:
         if key in ("name", "title", "theme"):
             setattr(self.piece, key, value)
         elif key == "hold":
-            if not re.fullmatch(r"\d{1,6}", value) or int(value) > MAX_HOLD:
+            if not re.fullmatch(r"[0-9]{1,6}", value) or int(value) > MAX_HOLD:
                 self.errors.append(f"line {n}: hold must be a number of milliseconds up to {MAX_HOLD}")
             else:
                 self.piece.hold = int(value)
@@ -177,7 +177,7 @@ class _Reader:
 
 def parse(text: str) -> TextPiece:
     reader = _Reader()
-    lines = text.splitlines()
+    lines = text.removeprefix("\ufeff").splitlines()
     # When the answer has code fences, only what is inside them counts.
     fenced = any(line.strip().startswith("```") for line in lines)
     inside = False

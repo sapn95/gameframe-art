@@ -492,3 +492,17 @@ def test_animation_settings_name_the_file_and_want_lower_case(tmp_path):
         "[Animation]\nhold = 250\n"
     )
     assert not layout.check_ini("[animation]\nhold = 250\n")
+
+
+def test_review_round_eight_parser_and_empty_sets(tmp_path):
+    from gfart import collections
+
+    assert textart.parse("\ufefftitle: Coffee\n" + frame_text()).title == "Coffee"
+    with pytest.raises(textart.TextArtError, match="hold must be"):
+        textart.parse("hold: \u0661\u0665\u0660\n" + frame_text())
+    art = tmp_path / "art"
+    build.build(art)
+    sets = tmp_path / "c.ini"
+    sets.write_text("[empty]\ntitle = Nothing yet\n")
+    with pytest.raises(ValueError, match="'empty' lists no pieces"):
+        collections.resolve(["empty"], art, sets)

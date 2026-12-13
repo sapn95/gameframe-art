@@ -96,6 +96,6 @@ summary { cursor: pointer; color: var(--muted); }
 .chips input { accent-color: var(--accent); margin: 0; }
 .chips small { color: var(--muted); }
 .chips .set { border-style: dashed; }
-.tile.out { opacity: .4; }
+.tile.out canvas { opacity: .35; } /* the title keeps its contrast */
 #panel:focus-visible { outline: 2px solid #8fb8ff; outline-offset: 6px; }
 .store-warning { color: #ffb4b4; margin: .2rem 0; }

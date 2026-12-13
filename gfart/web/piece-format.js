@@ -321,7 +321,7 @@
     while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
     while (end > start + 1 && !lines[end - 1].trim()) end--; // before the blank lines
     for (const [key, value] of Object.entries(changes)) {
-      const at = lines.findIndex((l, i) => i > start && i < end && new RegExp(`^\\s*${key}\\s*=`).test(l));
+      const at = lines.findIndex((l, i) => i > start && i < end && new RegExp(`^\\s*${key}\\s*=`, "i").test(l));
       if (at >= 0) lines[at] = `${key} = ${value}`;
       else lines.splice(end++, 0, `${key} = ${value}`);
     }
