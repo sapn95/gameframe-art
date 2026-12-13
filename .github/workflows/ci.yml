@@ -1,0 +1,108 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # uv supplies the interpreter; ruff, pytest and Pillow come from uv.lock.
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: registry.access.redhat.com/ubi10/ubi:latest
+    steps:
+      - name: base tools
+        run: dnf install -y --setopt=install_weak_deps=0 git tar gzip
+      - uses: actions/checkout@v7
+        with:
+          # Nothing here pushes, and `pull_request` runs code from strangers.
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: ruff check
+        run: uv run --locked --python "${PYTHON_VERSION}" --group dev ruff check --output-format=github .
+      - name: ruff format
+        run: uv run --locked --python "${PYTHON_VERSION}" --group dev ruff format --check --diff .
+
+  art:
+    name: art (firmware rules, generator in step)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: registry.access.redhat.com/ubi10/ubi:latest
+    steps:
+      - name: base tools
+        run: dnf install -y --setopt=install_weak_deps=0 git tar gzip
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      # Standard library only, on purpose: this is the path a contributor
+      # without uv takes, so it runs without the dev group.
+      - name: gfart check
+        run: uv run --no-project --python "${PYTHON_VERSION}" python -m gfart check
+
+  test:
+    name: unit tests (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: registry.access.redhat.com/ubi10/ubi:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version the project claims to support, and the newest.
+        python: ["3.10", "3.14"]
+    steps:
+      - name: base tools
+        run: dnf install -y --setopt=install_weak_deps=0 git tar gzip
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: pytest with coverage (floor in pyproject.toml)
+        run: uv run --locked --python "${{ matrix.python }}" pytest
+
+  workflows:
+    name: lint workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Nothing here pushes, and `pull_request` runs code from strangers.
+          persist-credentials: false
+      - name: actionlint
+        uses: raven-actions/actionlint@v2.3.0
+        env:
+          # shellcheck's info and style notes are advisory here; a warning or
+          # worse blocks.
+          SHELLCHECK_OPTS: --severity=warning
+      - name: yamllint
+        run: pipx run yamllint .
+      - name: markdownlint
+        uses: DavidAnson/markdownlint-cli2-action@v25
+
+  secrets:
+    name: secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

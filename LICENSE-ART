@@ -1,0 +1,12 @@
+The pixel art in art/ and docs/preview/, and the pictures drawn in gfart/pieces/,
+are licensed under the Creative Commons Attribution 4.0 International License
+(CC BY 4.0): https://creativecommons.org/licenses/by/4.0/legalcode
+
+You may share and adapt them for any purpose, including commercially, as long
+as you give appropriate credit, link to the license, and say if you changed
+anything. Credit line: "gameframe-art by Sebastian Winterberger, CC BY 4.0".
+
+Folders added by other contributors carry the license stated in their
+credits.txt; without one, they are under CC BY 4.0 as well.
+
+The code is under the MIT License (see LICENSE).

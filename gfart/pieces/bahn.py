@@ -1,0 +1,227 @@
+"""Railway: a red train in the Alps, at night in the snow, on a viaduct, a
+main signal, and a train coming at you in the dark."""
+
+from __future__ import annotations
+
+from ..canvas import PALETTE, SIZE, Frame, Sprite
+from . import Piece
+
+LOCO = Sprite("""
+    ...GGG.......
+    .RRRRRRRRRRRR
+    RCCRRRRRRRCRR
+    RRRRRRRRRRRRR
+    WWWWWWWWWWWWW
+    .gKKg...gKKg.
+""")
+
+COACH = Sprite("""
+    .............
+    RRRRRRRRRRRRR
+    RCCRCCRCCRCCR
+    RRRRRRRRRRRRR
+    WWWWWWWWWWWWW
+    .gKKg...gKKg.
+""")
+
+COUPLING = Sprite("""
+    .
+    .
+    .
+    g
+""")
+
+
+def train(lit: bool) -> Sprite:
+    """Loco and two coaches, nose on the left, as one sprite."""
+    loco, coach = LOCO, COACH
+    if lit:
+        loco = loco.recoloured({"C": "Z"})
+        coach = coach.recoloured({"C": "Z"})
+    width = loco.width + 1 + coach.width + 1 + coach.width
+    whole = Sprite.__new__(Sprite)
+    whole.rows = [[None] * width for _ in range(loco.height)]
+    x = 0
+    for part in (loco, COUPLING, coach, COUPLING, coach):
+        for dy, row in enumerate(part.rows):
+            for dx, colour in enumerate(row):
+                if colour is not None:
+                    whole.rows[dy][x + dx] = colour
+        x += part.width
+    if lit:
+        whole.rows[4][0] = PALETTE["Y"]  # headlight
+    return whole
+
+
+def mountains(frame: Frame, snow: str, rock: str) -> None:
+    """Two peaks, each a simple slope of one pixel per row."""
+    for peak_x, peak_y in ((4, 2), (11, 3)):
+        for y in range(peak_y, 8):
+            spread = y - peak_y
+            for x in range(peak_x - spread, peak_x + spread + 1):
+                frame.set(x, y, snow if y - peak_y < 2 else rock)
+
+
+def flakes(t: int, count: int, seed: int) -> list[tuple[int, int]]:
+    """Snowflakes that fall one pixel per frame and loop every 16 frames."""
+    out = []
+    for i in range(count):
+        x0 = (seed * 7 + i * 5) % SIZE
+        y0 = (seed * 3 + i * 11) % SIZE
+        sway = (0, 0, 1, 1)[(t + i) % 4]
+        out.append(((x0 + sway) % SIZE, (y0 + t) % SIZE))
+    return out
+
+
+def passing_train(night: bool) -> list[Frame]:
+    sprite = train(lit=night)
+    frames = []
+    # 64 frames: the train crosses in 57, and 64 is a multiple of the 16-frame
+    # snowfall loop, so the night version loops without a jump.
+    for t in range(64):
+        f = Frame(PALETTE["b" if night else "c"])
+        if night:
+            for x, y in ((1, 1), (8, 0), (14, 1), (6, 3)):
+                f.set(x, y, "w")
+            mountains(f, snow="S", rock="g")
+            f.fill_rect(0, 8, SIZE, 5, "d")
+        else:
+            mountains(f, snow="W", rock="G")
+            f.fill_rect(0, 8, SIZE, 5, "N")
+        f.fill_rect(0, 13, SIZE, 1, "w")
+        for x in range(SIZE):
+            f.set(x, 14, "M" if x % 2 == 0 else "g")
+        f.fill_rect(0, 15, SIZE, 1, "g")
+        f.blit(sprite, SIZE - t, 7)
+        if night:
+            for x, y in flakes(t, 9, seed=3):
+                f.set(x, y, "W")
+        frames.append(f)
+    return frames
+
+
+def zug() -> Piece:
+    return Piece("zug", "Red train through the Alps", passing_train(night=False), hold=70, finish=True)
+
+
+def wiezug() -> Piece:
+    return Piece("wiezug", "Christmas train in the snow", passing_train(night=True), hold=70, finish=True)
+
+
+SIGNAL_SCENE = """
+    bbbbbbbbbbbbbbbb
+    bbbbbbbwwwwwwbbb
+    bbbbbbbwggggwbbb
+    bbbbbbbwggggwbbb
+    bbbbbbbwggggwbbb
+    bbbbbbbwggggwbbb
+    bbbbbbbwggggwbbb
+    bbbbbbbwggggwbbb
+    bbbbbbbwggggwbbb
+    bbbbbbbwggggwbbb
+    bbbbbbbwwwwwwbbb
+    nnnnnnnnnGGnnnnn
+    nnnnnnnnnGGnnnnn
+    wwwwwwwwwwwwwwww
+    MgMgMgMgMgMgMgMg
+    gggggggggggggggg
+"""
+
+LAMPS = {"red": (9, 2, "R"), "green": (9, 5, "N"), "orange": (9, 8, "O")}
+
+
+def signal() -> Piece:
+    """A main signal: stop, then clear, then clear at reduced speed."""
+    base = Frame.from_art(SIGNAL_SCENE)
+
+    def aspect(*lit: str) -> Frame:
+        f = base.copy()
+        for name in lit:
+            x, y, colour = LAMPS[name]
+            f.fill_rect(x, y, 2, 2, colour)
+        return f
+
+    frames = [aspect("red")] * 10 + [aspect()] + [aspect("green")] * 10 + [aspect("green", "orange")] * 6 + [aspect()]
+    return Piece("signal", "Main signal", [f.copy() for f in frames], hold=400)
+
+
+VIADUCT_SCENE = """
+    cccccccccccccccc
+    ccccccWccccccccc
+    cccccWWWccccWccc
+    ccccWGGGWccWWWcc
+    cccGGGGGGGWGGGGc
+    ccGGGGGGGGGGGGGG
+    nnnnnnnnnnnnnnnn
+    nNnnnNnnnnNnnnNn
+    TTTTTTTTTTTTTTTT
+    tTTTTtTTTTtTTTTt
+    TTTNtTTTNtTTTNtT
+    TTNNNtTNNNtTNNNt
+    TTNNNtTNNNtTNNNt
+    TTNNNtTNNNtTNNNt
+    TTBBBtTBBBtTBBBt
+    TTBBBtTBBBtTBBBt
+"""
+
+SMALL_TRAIN = Sprite("""
+    ..G.....................
+    .RRRRR.RRRRRR.RRRRRR.RRR
+    RCRRRRgRCRCRCgRCRCRCgRCR
+    .K..K..K...K..K...K..K..
+""")
+
+
+def viadukt() -> Piece:
+    base = Frame.from_art(VIADUCT_SCENE)
+    frames = []
+    for t in range(SIZE + SMALL_TRAIN.width + 4):
+        frames.append(base.copy().blit(SMALL_TRAIN, SIZE - t, 4))
+    return Piece("viadukt", "Train on a stone viaduct", frames, hold=110, finish=True)
+
+
+def front(frame: Frame, width: int, height: int, bottom: int) -> None:
+    """The front of a loco, centred, with the Swiss triangle of headlights."""
+    left = 8 - width // 2
+    top = bottom - height + 1
+    if width >= 6:
+        frame.fill_rect(left, top, width, height, "R")
+        screen = max(1, height // 3)
+        frame.fill_rect(left + 1, top + 1 + (height >= 9), width - 2, screen, "g")
+    lamp = 2 if width >= 12 else 1
+    frame.fill_rect(8 - lamp, top, lamp * 2 if width >= 6 else 1, lamp, "W")
+    frame.fill_rect(left + (width >= 6), bottom - lamp + 1, lamp, lamp, "W")
+    frame.fill_rect(left + width - lamp - (width >= 6), bottom - lamp + 1, lamp, lamp, "W")
+
+
+def zugfront() -> Piece:
+    scene = Frame(PALETTE["b"])
+    scene.fill_rect(0, 7, SIZE, 9, "g")
+    for y in range(7, SIZE):
+        spread = (y - 7) * 7 // 8
+        scene.set(7 - spread, y, "G")
+        scene.set(8 + spread, y, "G")
+    frames = [scene.copy() for _ in range(6)]
+    approach = [
+        (2, 2, 7, 4),
+        (4, 3, 8, 3),
+        (6, 5, 9, 2),
+        (8, 7, 10, 2),
+        (10, 9, 12, 1),
+        (12, 11, 13, 1),
+        (14, 13, 14, 1),
+        (16, 15, 15, 1),
+    ]
+    for width, height, bottom, repeat in approach:
+        f = scene.copy()
+        front(f, width, height, bottom)
+        frames += [f.copy() for _ in range(repeat)]
+    # A flash as it passes; light grey, not white, so the panel is never
+    # asked for all 256 LEDs at full power.
+    frames.append(Frame(PALETTE["w"]))
+    frames.append(Frame(PALETTE["G"]))
+    frames += [scene.copy() for _ in range(4)]
+    return Piece("zugfront", "Train approaching at night", frames, hold=160, finish=True)
+
+
+PIECES = [zug, wiezug, signal, viadukt, zugfront]
