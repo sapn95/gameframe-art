@@ -16,6 +16,8 @@ download it for your card. It runs in the browser and sends nothing anywhere.
 | --- | --- | --- | --- | --- | --- |
 | ![zug](docs/preview/zug.gif) | ![wiezug](docs/preview/wiezug.gif) | ![signal](docs/preview/signal.gif) | ![viadukt](docs/preview/viadukt.gif) | ![zugfront](docs/preview/zugfront.gif) | ![gondle](docs/preview/gondle.gif) |
 | `zug` through the Alps | `wiezug` at night in the snow | `signal` stop, clear, slow | `viadukt` over a stone viaduct | `zugfront` coming at you | `gondle` a cable car |
+| ![gotthard](docs/preview/gotthard.gif) | ![gueter](docs/preview/gueter.gif) | ![barriere](docs/preview/barriere.gif) | | | |
+| `gotthard` from tunnel to tunnel | `gueter` a freight train by the lake | `barriere` a level crossing | | | |
 
 | Alps | | New Year | More |
 | --- | --- | --- | --- |
@@ -31,6 +33,8 @@ download it for your card. It runs in the browser and sends nothing anywhere.
 | --- | --- | --- | --- | --- | --- |
 | ![baum](docs/preview/baum.gif) | ![cherze](docs/preview/cherze.gif) | ![schnee](docs/preview/schnee.gif) | ![gluehwy](docs/preview/gluehwy.gif) | ![fondue](docs/preview/fondue.gif) | ![schneema](docs/preview/schneema.gif) |
 | `baum` fairy lights | `cherze` Advent candles, one by one | `schnee` snowy night | `gluehwy` mulled wine | `fondue` bread in, cheese out | `schneema` a snowman waves |
+| ![chlaus](docs/preview/chlaus.gif) | ![gritti](docs/preview/gritti.gif) | ![gschenk](docs/preview/gschenk.gif) | | | |
+| `chlaus` Samichlaus and his donkey | `gritti` a Grittibänz bakes and waves | `gschenk` a present pops open | | | |
 
 The folder names are Bernese German, and they are also the folder names on the
 card.
@@ -66,6 +70,14 @@ current Game Frame and `v1` for the original Kickstarter one.
 
 ```sh
 uv run gfart sync /Volumes/GAMEFRAME --stock v2 --eject
+```
+
+To leave out LEDSEQ's animations and keep only `00system`, add
+`--system-only`. With `--only` (see below) the card then plays nothing but the
+collections you chose:
+
+```sh
+uv run gfart sync /Volumes/GAMEFRAME --stock v2 --system-only --only bahn,wienacht
 ```
 
 **After that, a sync is all it takes.** Pull, sync, eject:
