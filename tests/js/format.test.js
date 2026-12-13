@@ -194,3 +194,15 @@ test("a sign-off right after a frame is prose", () => {
   const frame = Array(16).fill("................").join("\n");
   assert.equal(PF.parse(frame + "\nThanks!", PALETTE).frames.length, 1);
 });
+
+test("review round ten: CR line ends, pixel-like rows, colon settings, long holds", () => {
+  const rows = Array(16).fill("................");
+  assert.equal(PF.parse(rows.join("\r"), PALETTE).frames.length, 1);
+  assert.throws(() => PF.parse("................X\n" + rows.join("\n"), PALETTE), /line 1: this frame has 17 rows/);
+  for (const remark of ["Sure!", "Thanks!", "Enjoy..."]) {
+    assert.equal(PF.parse(remark + "\n" + rows.join("\n") + "\n" + remark, PALETTE).frames.length, 1);
+  }
+  assert.equal(PF.patchIni("[animation]\nhold: 90\n", { hold: "200" }), "[animation]\nhold = 200\n");
+  const frame = Array(256).fill(0);
+  assert.throws(() => PF.dump({ name: "x", hold: 60001, loop: true, frames: [frame, frame] }, PALETTE), /more than the text format takes/);
+});

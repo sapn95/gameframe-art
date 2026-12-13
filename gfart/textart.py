@@ -144,8 +144,16 @@ class _Reader:
             return
         row = _row(line)
         known = {*PALETTE, *self.piece.colours, "."}
-        if row is not None and len(self.block) in (0, SIZE) and len(row) != SIZE and not set(row) <= known:
-            row = None  # a short remark before or after a frame, such as "Sure!"
+        # A short remark before or after a frame, such as "Sure!", is prose; a
+        # row that is mostly pixels, such as "................X", is a row of the
+        # wrong width and gets its error.
+        if (
+            row is not None
+            and len(self.block) in (0, SIZE)
+            and len(row) != SIZE
+            and sum(c in known for c in row) * 4 < len(row) * 3
+        ):
+            row = None
         if row is not None:
             self.block.append((n, row))
 
@@ -232,6 +240,8 @@ def dump(piece: TextPiece) -> str:
                 chars.append(names.get(rgb) or extra[rgb])
             rows.append("".join(chars))
         body.append("\n".join(rows))
+    if piece.hold is not None and piece.hold > MAX_HOLD:
+        raise ValueError(f"hold {piece.hold} is more than the text format takes ({MAX_HOLD} ms)")
     head = _settings(piece)
     if extra:
         head.append("colors: " + " ".join(f"{c}=#{r:02x}{g:02x}{b:02x}" for (r, g, b), c in extra.items()))

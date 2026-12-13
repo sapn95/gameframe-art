@@ -521,3 +521,14 @@ def test_review_round_nine(tmp_path):
     assert "art/beer: the folder has a theme's name; rename it" in collections.check(art)
     with pytest.raises(ValueError, match="'beer' is both a folder and a theme"):
         collections.resolve(["beer"], art)
+
+
+def test_review_round_ten():
+    with pytest.raises(textart.TextArtError, match="line 1: this frame has 17 rows"):
+        textart.parse("................X\n" + frame_text())
+    for remark in ("Sure!", "Thanks!", "Enjoy..."):
+        assert len(textart.parse(remark + "\n" + frame_text() + "\n" + remark + "\n").frames) == 1
+    piece = textart.parse("hold: 200\n" + frame_text() + "\n\n" + frame_text())
+    piece.hold = 60001
+    with pytest.raises(ValueError, match="hold 60001 is more than the text format takes"):
+        textart.dump(piece)
