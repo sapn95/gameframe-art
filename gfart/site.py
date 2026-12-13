@@ -121,6 +121,8 @@ def data(art: Path) -> dict[str, object]:
         "collections": [
             {"name": c.name, "title": c.title, "pieces": c.pieces, "theme": c.theme}
             for c in collections.load(art).values()
+            # Only sets the gallery has every piece of: a zip must hold what it says.
+            if set(c.pieces) <= {str(p["name"]) for p in pieces}
         ],
         "palette": [{"char": c, "hex": f"{r:02x}{g:02x}{b:02x}", "name": NAMES[c]} for c, (r, g, b) in PALETTE.items()],
         "themes": THEMES,

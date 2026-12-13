@@ -850,16 +850,20 @@
     try {
       const piece = PF.parse(text, PALETTE);
       if (!confirmReplace()) return;
-      // A revision of the drawing keeps the credits it came with: an answer
-      // with the same name, or one without a name, as AI answers often are.
-      const kept = !piece.name || piece.name === work.name ? credit : null;
+      // Pasted text revises the drawing, whatever name the AI gave it, so the
+      // credits it came with stay; "Start a new piece" drops them.
+      const kept = credit;
+      const from = source || origin;
       load(piece, null);
       credit = kept;
       dirty = true;
       unlink();
       save();
       list($("text-errors"), []);
-      flash(`Loaded ${piece.frames.length} frame${piece.frames.length === 1 ? "" : "s"} from the text.`);
+      flash(
+        `Loaded ${piece.frames.length} frame${piece.frames.length === 1 ? "" : "s"} from the text.` +
+          (credit ? ` It keeps the credits of ${from ? from.name : "the piece it revises"}; start a new piece for an unrelated one.` : ""),
+      );
     } catch (error) {
       list($("text-errors"), error.errors || [String(error.message || error)]);
     }
@@ -917,6 +921,8 @@
     $("restart").addEventListener("click", () => {
       if (!confirmReplace()) return;
       load({ frames: [blank()] }, null);
+      unlink(); // a reload must not bring the gallery piece back
+      save();
       showTab("draw");
     });
     $("custom").addEventListener("input", () => {
@@ -974,6 +980,7 @@
         save();
         render(false, true);
       });
+      if (key === "name") $(key).addEventListener("blur", () => ($(key).value = work.name)); // as the zip spells it
     }
     for (const key of ["loop", "finish"]) {
       $(key).addEventListener("change", () => {

@@ -206,3 +206,8 @@ test("review round ten: CR line ends, pixel-like rows, colon settings, long hold
   const frame = Array(256).fill(0);
   assert.throws(() => PF.dump({ name: "x", hold: 60001, loop: true, frames: [frame, frame] }, PALETTE), /more than the text format takes/);
 });
+
+test("review round eleven: Unicode line ends, a commented section header", () => {
+  assert.equal(PF.parse(Array(16).fill("................").join("\u2028"), PALETTE).frames.length, 1);
+  assert.equal(PF.patchIni("[animation] # timing\nhold = 80\n", { hold: "120" }), "[animation] # timing\nhold = 120\n");
+});

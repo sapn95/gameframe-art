@@ -8,7 +8,7 @@ from ..canvas import PALETTE, SIZE, Frame
 from . import Piece
 
 TOWN = [13, 12, 12, 14, 11, 11, 13, 13, 12, 14, 14, 11, 12, 12, 13, 14]  # roof row per column
-WINDOWS = [(1, 14), (5, 12), (5, 14), (9, 13), (12, 13), (14, 15)]
+WINDOWS = [(1, 14), (5, 12), (5, 14), (9, 15), (12, 13), (14, 15)]  # each below its column's roof
 
 # Launch x, burst height, start frame, colour, faded colour.
 ROCKETS = [
