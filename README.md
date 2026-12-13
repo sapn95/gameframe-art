@@ -99,8 +99,9 @@ uv run gfart check
 uv run gfart preview                         # docs/preview/fondue.gif for the README
 ```
 
-Transparent pixels turn black, which on the panel means off. A GIF keeps its
-frame time; `--hold 120` overrides it.
+Transparent pixels turn black, which on the panel means off. Game Frame has one
+frame time per folder, so an imported GIF plays every frame at the delay of
+its first frame; `--hold 120` sets another.
 
 **Drop in a folder.** A folder of BMPs made some other way goes straight into
 `art/`. Add a `credits.txt` if you want your name on it, or a licence other
@@ -122,6 +123,7 @@ them into `art/`. CI fails if `art/` and the code disagree.
 | Not the name of a stock folder (`heart`, `rain`, ...) | It would overwrite the stock art. |
 | Frames are `0.bmp`, `1.bmp`, ... without gaps | Playback stops at the first missing number. |
 | BMPs are uncompressed, 24- or 32-bit, at least 16×16 | Anything else is refused. Larger images pan. |
+| `config.ini` lines have at most 48 characters | A longer line makes the firmware ignore the file. |
 | Only `config.ini` and `*.txt` besides the frames | This project's rule; the firmware ignores other files. |
 
 A `config.ini` is optional:
@@ -147,7 +149,9 @@ nextFolder = zug
 ```
 
 Comments go on their own line. The firmware would read a comment after a
-value as part of the value.
+value as part of the value. No line may be longer than 48 characters, comments
+included: the firmware reads lines into a 50-byte buffer and ignores the whole
+file when one does not fit.
 
 ### Drawing for LEDs
 

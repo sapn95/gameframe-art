@@ -57,10 +57,19 @@ def write_folder(frames: list[Frame], hold: int | None, folder: Path, *, overwri
         for i, frame in enumerate(frames):
             (staging / f"{i}.bmp").write_bytes(bmp.encode(frame))
         if len(frames) > 1:
-            (staging / "config.ini").write_text(f"[animation]\nhold = {hold or 100}\nloop = true\n")
-        for old in [*folder.glob("*.bmp"), folder / "config.ini"]:
-            old.unlink(missing_ok=True)
-        for new in staging.iterdir():
-            new.replace(folder / new.name)
+            (staging / "config.ini").write_text(f"[animation]\nhold = {100 if hold is None else hold}\nloop = true\n")
+        backup = staging / ".old"
+        backup.mkdir()
+        old = [*folder.glob("*.bmp"), *folder.glob("config.ini")]
+        for path in old:
+            path.replace(backup / path.name)
+        try:
+            for new in staging.iterdir():
+                if new.is_file():
+                    new.replace(folder / new.name)
+        except OSError:
+            for path in backup.iterdir():
+                path.replace(folder / path.name)
+            raise
     finally:
         shutil.rmtree(staging, ignore_errors=True)

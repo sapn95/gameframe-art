@@ -118,7 +118,34 @@ def extract_stock(archive: Path, dest: Path) -> dict[str, Path]:
             if parts[0] == "__MACOSX" or parts[-1].startswith("._") or parts[-1] == ".DS_Store":
                 continue
             zf.extract(member, dest)
-    return {p.name: p for p in sorted(dest.iterdir()) if p.is_dir()}
+    folders = {p.name: p for p in sorted(dest.iterdir()) if p.is_dir()}
+    if "00system" not in folders:
+        raise SyncError(f"{archive.name} has no 00system folder at its top level")
+    return folders
+
+
+def _remove(path: Path, dry_run: bool, log: list[str], label: str) -> None:
+    log.append(f"remove {label}")
+    if dry_run:
+        return
+    if path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+def _make_room(
+    dst: Path, name: str, source: Path, variant: str | None, dry_run: bool, log: list[str], label: str
+) -> None:
+    """Clear what would stop dst/name from becoming a copy of source."""
+    if variant is not None and variant != name and (dst / variant).is_file():
+        # 0.BMP where 0.bmp belongs: on a case-sensitive folder both would
+        # stay, on FAT the write would keep the old spelling.
+        _remove(dst / variant, dry_run, log, f"{label}/{variant}")
+    target = dst / name
+    if target.exists() and source.is_dir() != target.is_dir():
+        # A folder where a file belongs, or the other way round.
+        _remove(target, dry_run, log, f"{label}/{name}")
 
 
 def _copy_tree(src: Path, dst: Path, dry_run: bool, log: list[str], label: str) -> None:
@@ -132,32 +159,20 @@ def _copy_tree(src: Path, dst: Path, dry_run: bool, log: list[str], label: str) 
     wanted = {p.name: p for p in src.iterdir()}
     present = {p.name: p for p in dst.iterdir()} if dst.is_dir() else {}
     # FAT does not tell 0.BMP from 0.bmp: compare names the way the card does.
-    wanted_folded = {name.casefold() for name in wanted}
     by_fold = {name.casefold(): name for name in present}
     for name, path in sorted(wanted.items()):
+        _make_room(dst, name, path, by_fold.get(name.casefold()), dry_run, log, label)
         target = dst / name
-        variant = by_fold.get(name.casefold())
-        if variant is not None and variant != name and (dst / variant).is_file():
-            # 0.BMP where 0.bmp belongs: on a case-sensitive folder both would
-            # stay, on FAT the write below would keep the old spelling.
-            log.append(f"remove {label}/{variant}")
-            if not dry_run:
-                (dst / variant).unlink()
         if path.is_dir():
             _copy_tree(path, target, dry_run, log, f"{label}/{name}")
         elif not target.is_file() or target.read_bytes() != path.read_bytes():
             log.append(f"copy   {label}/{name}")
             if not dry_run:
                 target.write_bytes(path.read_bytes())
+    wanted_folded = {name.casefold() for name in wanted}
     for name, path in sorted(present.items()):
         if name.casefold() not in wanted_folded:
-            log.append(f"remove {label}/{name}")
-            if dry_run:
-                continue
-            if path.is_dir():
-                shutil.rmtree(path)
-            else:
-                path.unlink()
+            _remove(path, dry_run, log, f"{label}/{name}")
 
 
 def clean_litter(card: Path, dry_run: bool, log: list[str]) -> None:
@@ -181,6 +196,13 @@ def clean_litter(card: Path, dry_run: bool, log: list[str]) -> None:
                 log.append(f"remove {path.relative_to(card)} (macOS)")
                 if not dry_run:
                     path.unlink()
+
+
+def _write_manifest(card: Path, names: set[str]) -> None:
+    """Replace GFART.TXT in one step, so a pulled card keeps the old record."""
+    temporary = card / (MANIFEST + ".NEW")
+    temporary.write_text("".join(f"{name}\n" for name in sorted(names)))
+    os.replace(temporary, card / MANIFEST)
 
 
 def _owned(card: Path) -> set[str]:
@@ -229,13 +251,19 @@ def sync(
     stock = stock or {}
     ours = _preflight(art, card, stock, force, adopt)
     before = _owned(card)
-    manifest = card / MANIFEST
     if not dry_run:
         # Claim the folders before writing them, so a sync that stops half way
         # can be repeated without its own folders looking foreign.
-        manifest.write_text("".join(f"{name}\n" for name in sorted(before | set(ours))))
+        _write_manifest(card, before | set(ours))
     log: list[str] = []
+    on_card = {p.name.casefold(): p for p in card.iterdir() if p.is_dir()}
     for name, path in {**stock, **ours}.items():
+        existing = on_card.get(name.casefold())
+        if existing is not None and existing.name != name:
+            # ZUG where zug belongs; on a case-sensitive folder both would stay.
+            log.append(f"rename {existing.name}/ to {name}/")
+            if not dry_run:
+                existing.rename(card / name)
         _copy_tree(path, card / name, dry_run, log, name)
 
     for name in sorted(before - set(ours)):
@@ -246,9 +274,8 @@ def sync(
             log.append(f"remove {name}/ (no longer in the repository)")
             if not dry_run:
                 shutil.rmtree(target)
-    text = "".join(f"{name}\n" for name in sorted(ours))
-    if not dry_run and (not manifest.exists() or manifest.read_text() != text):
-        manifest.write_text(text)
+    if not dry_run and _owned(card) != set(ours):
+        _write_manifest(card, set(ours))
     clean_litter(card, dry_run, log)
     return log
 

@@ -98,6 +98,10 @@ STOCK_FOLDERS = frozenset(
     )
 )
 
+# IniFileLite reads a line into a 50-byte buffer and gives up on the whole
+# file when the newline is not within the first 49 bytes, comments included.
+INI_LINE_MAX = 48
+
 INI_KEYS = {
     "animation": {"hold": "int", "loop": "bool", "finish": "bool"},
     "translate": {"movex": "int", "movey": "int", "loop": "bool", "panoff": "bool", "nextfolder": "str"},
@@ -125,6 +129,11 @@ def check_name(name: str) -> list[str]:
 
 
 def check_ini(text: str) -> list[str]:
+    errors = [
+        f"config.ini line {n} has {len(line)} characters; the firmware reads at most {INI_LINE_MAX}"
+        for n, line in enumerate(text.splitlines(), 1)
+        if len(line) > INI_LINE_MAX
+    ]
     # No interpolation: the firmware reads values literally, so a "%" is just a
     # character, and no inline comments: the firmware would read them as part
     # of the value.
@@ -132,8 +141,7 @@ def check_ini(text: str) -> list[str]:
     try:
         parser.read_string(text)
     except configparser.Error as exc:
-        return [f"config.ini does not parse: {exc}"]
-    errors = []
+        return [*errors, f"config.ini does not parse: {exc}"]
     for section in parser.sections():
         known = INI_KEYS.get(section.lower())
         if known is None:

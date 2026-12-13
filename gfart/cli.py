@@ -80,7 +80,9 @@ def cmd_import(args: argparse.Namespace) -> int:
         print(f"{args.name}: " + "; ".join(errors), file=sys.stderr)
         return 1
     frames, hold = importer.load(args.image)
-    importer.write_folder(frames, args.hold or hold, args.art / args.name, overwrite=args.overwrite)
+    importer.write_folder(
+        frames, hold if args.hold is None else args.hold, args.art / args.name, overwrite=args.overwrite
+    )
     print(f"wrote {len(frames)} frame(s) to {args.art / args.name}")
     return 0
 

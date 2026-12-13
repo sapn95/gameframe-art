@@ -202,3 +202,12 @@ def test_bmp_offset_must_follow_the_headers():
     data[10:14] = (0).to_bytes(4, "little")
     with pytest.raises(bmp.BmpError, match="overlaps"):
         bmp.decode(bytes(data))
+
+
+def test_ini_lines_must_fit_the_firmware_buffer():
+    errors = layout.check_ini("# " + "x" * 47 + "\n[animation]\nhold = 70\n")
+    assert "at most 48" in errors[0]
+    assert layout.check_ini("# " + "x" * 46 + "\n[animation]\nhold = 70\n") == []
+    for piece in all_pieces():
+        ini = piece.config_ini()
+        assert ini is None or all(len(line) <= layout.INI_LINE_MAX for line in ini.splitlines())
