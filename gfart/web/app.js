@@ -76,7 +76,11 @@
       frames: s.frames,
     });
     current = Math.min(s.current, work.frames.length - 1);
-    origin = LIBRARY.find((p) => p.raw && p.name === s.origin) || null;
+    // Only while the gallery piece still has these pixels: the site may have
+    // changed it since the drawing was saved.
+    const candidate = LIBRARY.find((p) => p.raw && p.name === s.origin);
+    const same = candidate && JSON.stringify(candidate.frames) === JSON.stringify(work.frames);
+    origin = same ? candidate : null;
   }
   // After undo, redo or a reload: the restored state brings its own origin.
   function restored() {

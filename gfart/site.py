@@ -8,6 +8,7 @@ time; GitHub Pages serves the result.
 from __future__ import annotations
 
 import base64
+import configparser
 import json
 import re
 from pathlib import Path
@@ -31,6 +32,17 @@ def prompt_text(path: Path = PROMPT) -> str:
         raise ValueError(f"{path} has no ```text block")
     # The block ends with a placeholder idea; the simulator adds the real one.
     return re.sub(r"\nIdea:[^\n]*\n?$", "\n", match.group(1))
+
+
+def _more_than_animation(config: Path) -> bool:
+    """Whether config.ini holds settings the browser would not write again."""
+    if not config.exists():
+        return False
+    parser = configparser.ConfigParser()
+    parser.read_string(config.read_text(encoding="utf-8", errors="replace"))
+    return any(
+        section != "animation" or set(parser[section]) - {"hold", "loop", "finish"} for section in parser.sections()
+    )
 
 
 def encode(frames: list[Frame]) -> dict[str, object]:
@@ -80,7 +92,12 @@ def data(art: Path) -> dict[str, object]:
         # browser would not write again.
         extras = sorted(p for p in folder.iterdir() if p.is_file() and layout.EXTRA_FILES.match(p.name))
         raw = None
-        if sizes != {(16, 16)} or any(p.suffix == ".txt" for p in extras) or (len(paths) == 1 and extras):
+        if (
+            sizes != {(16, 16)}
+            or any(p.suffix == ".txt" for p in extras)
+            or (len(paths) == 1 and extras)
+            or _more_than_animation(folder / "config.ini")
+        ):
             files = [*paths, *extras]
             raw = {p.name: base64.b64encode(p.read_bytes()).decode() for p in files}
         pieces.append(
