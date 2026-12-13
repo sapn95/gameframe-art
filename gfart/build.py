@@ -6,10 +6,14 @@ was added by hand and is left alone.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from . import bmp
-from .pieces import Piece, all_pieces
+from .pieces import Piece, all_pieces, text_pieces
+
+# What a build writes into a folder; anything else was put there by hand.
+BUILT = re.compile(r"^(\d+\.bmp|config\.ini)$")
 
 
 def files_of(piece: Piece) -> dict[str, bytes]:
@@ -29,10 +33,19 @@ def build(art: Path, check: bool = False) -> list[str]:
     changes = []
     pieces = all_pieces()
     seen: set[str] = set()
+    from_text = {piece.folder for piece in text_pieces()}
     for piece in pieces:  # all of them before anything is written
         if piece.folder in seen:
             raise ValueError(f"two pieces share the folder name {piece.folder!r}; rename one")
         seen.add(piece.folder)
+        folder = art / piece.folder
+        hand = sorted(p.name for p in folder.iterdir() if not BUILT.match(p.name)) if folder.is_dir() else []
+        if piece.folder in from_text and hand:
+            # A new pieces/<name>.txt must not take over a folder added by hand.
+            raise ValueError(
+                f"pieces/{piece.folder}.txt would replace art/{piece.folder}/, which holds {', '.join(hand)}; "
+                "rename the text piece, or delete the folder to let the text piece own it"
+            )
     for piece in pieces:
         folder = art / piece.folder
         wanted = files_of(piece)

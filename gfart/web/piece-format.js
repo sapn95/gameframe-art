@@ -100,7 +100,8 @@
           endBlock();
           setting(n, key, match[2]);
         } else {
-          errors.push(`line ${n}: unknown setting '${match[1]}'`);
+          // Prose with a label, such as "Note: I used warm colours.", is no setting.
+          if (!match[2].trim().includes(" ")) errors.push(`line ${n}: unknown setting '${match[1]}'`);
         }
         return undefined;
       }
@@ -303,6 +304,30 @@
     return errors;
   }
 
+  /**
+   * A config.ini with new [animation] values, every other line kept: the
+   * original file of a panning piece, after a change of hold, loop or finish.
+   */
+  function patchIni(text, changes) {
+    const eol = text && text.includes("\r\n") ? "\r\n" : "\n";
+    const lines = text ? text.replace(/(\r?\n)+$/, "").split(/\r?\n/) : [];
+    let start = lines.findIndex((l) => /^\s*\[animation\]\s*$/.test(l));
+    if (start < 0) {
+      if (lines.length) lines.push("");
+      lines.push("[animation]");
+      start = lines.length - 1;
+    }
+    let end = start + 1;
+    while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
+    while (end > start + 1 && !lines[end - 1].trim()) end--; // before the blank lines
+    for (const [key, value] of Object.entries(changes)) {
+      const at = lines.findIndex((l, i) => i > start && i < end && new RegExp(`^\\s*${key}\\s*=`).test(l));
+      if (at >= 0) lines[at] = `${key} = ${value}`;
+      else lines.splice(end++, 0, `${key} = ${value}`);
+    }
+    return lines.join(eol) + eol;
+  }
+
   /** The files of a card folder: name/0.bmp ... and config.ini. */
   function cardFiles(piece, name) {
     const files = piece.frames.map((frame, i) => ({ name: `${name}/${i}.bmp`, data: bmp(frame) }));
@@ -311,7 +336,7 @@
     return files;
   }
 
-  const api = { SIZE, MAX_FRAMES, TextArtError, parse, dump, bmp, configIni, crc32, zip, checkName, cardFiles };
+  const api = { SIZE, MAX_FRAMES, TextArtError, parse, dump, bmp, configIni, crc32, zip, checkName, cardFiles, patchIni };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PieceFormat = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

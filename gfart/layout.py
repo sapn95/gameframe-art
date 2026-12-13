@@ -147,6 +147,8 @@ def check_ini(text: str) -> list[str]:
         if known is None:
             errors.append(f"config.ini: unknown section [{section}]")
             continue
+        if section != section.lower():
+            errors.append(f"config.ini: write [{section}] in lower case, as [{section.lower()}]")
         for key, value in parser.items(section):
             kind = known.get(key.lower())
             if kind is None:
@@ -193,7 +195,10 @@ def animation(path: Path) -> dict[str, int | bool]:
     if not ini.exists():
         return {}
     parser = configparser.ConfigParser(comment_prefixes=("#", ";"), inline_comment_prefixes=None, interpolation=None)
-    parser.read_string(ini.read_text(encoding="utf-8"))
+    try:
+        parser.read_string(ini.read_text(encoding="utf-8"))
+    except configparser.Error as exc:
+        raise ValueError(f"{ini} does not parse: {exc}") from None
     if not parser.has_section("animation"):
         return {}
     section = parser["animation"]

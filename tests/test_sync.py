@@ -517,3 +517,23 @@ def test_a_remembered_choice_that_no_longer_exists_does_not_clear_the_card(art, 
     assert (card / "cafe").is_dir()
     sync.sync(art, card, force=True, only=["railway"])
     assert (card / "train").is_dir() and not (card / "cafe").exists()
+
+
+def test_only_and_all_exclude_each_other_and_only_needs_a_name(art, card, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--art", str(art), "sync", str(card), "--force", "--only", "pint", "--all"])
+    assert "not allowed with argument" in capsys.readouterr().err
+    assert cli.main(["--art", str(art), "sync", str(card), "--force", "--only", ","]) == 1
+    assert "--only needs at least one" in capsys.readouterr().err
+    assert not (card / "train").exists()
+
+
+def test_deselecting_removes_a_folder_whose_case_changed(art, card):
+    sync.sync(art, card, force=True, only=["train", "cafe"])
+    (card / "train").rename(card / "TRAIN-tmp")
+    (card / "TRAIN-tmp").rename(card / "TRAIN")
+    log = sync.sync(art, card, force=True, only=["cafe"])
+    assert "remove TRAIN/ (not in the chosen collections)" in log
+    assert not any(p.name.casefold() == "train" for p in card.iterdir())
+    sync.sync(art, card, force=True, only=["train"])  # no --adopt needed
+    assert (card / "train").is_dir()

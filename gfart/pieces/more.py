@@ -11,10 +11,8 @@ SIGMA_PATH = [
     *[(x, 2) for x in range(13, 2, -1)],
     (3, 3),
     (4, 3),
-    *[(4 + d, 4 + d) for d in range(4)],
-    *[(5 + d, 4 + d) for d in range(4)],
-    *[(7 - d, 8 + d) for d in range(4)],
-    *[(8 - d, 8 + d) for d in range(4)],
+    *[pixel for d in range(4) for pixel in ((4 + d, 4 + d), (5 + d, 4 + d))],
+    *[pixel for d in range(4) for pixel in ((8 - d, 8 + d), (7 - d, 8 + d))],
     *[(x, 12) for x in range(3, 14)],
     (13, 11),
 ]

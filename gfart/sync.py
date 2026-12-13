@@ -306,17 +306,19 @@ def sync(
                 existing.rename(card / name)
         _copy_tree(path, card / name, dry_run, log, name)
 
+    present = {p.name.casefold(): p for p in card.iterdir() if p.is_dir()}
     for name in sorted(before - set(ours)):
         # Only names this tool could have written: a hand-edited manifest must
         # not be able to point the delete at 00system, a stock folder or a path.
-        target = card / name
-        if not check_name(name) and target.is_dir():
+        # The folder may be spelled TRAIN on the card, as copying allows.
+        target = present.get(name.casefold())
+        if not check_name(name) and target is not None:
             reason = (
                 "not in the chosen collections"
                 if wanted is not None and name in art_names(art)
                 else "no longer in the repository"
             )
-            log.append(f"remove {name}/ ({reason})")
+            log.append(f"remove {target.name}/ ({reason})")
             if not dry_run:
                 shutil.rmtree(target)
     if not dry_run and (_owned(card) != set(ours) or selection(card) != chosen):

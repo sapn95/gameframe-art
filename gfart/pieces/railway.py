@@ -310,7 +310,7 @@ def tunnel_frame(nose: int) -> Frame:
 
 
 def gotthard() -> Piece:
-    noses = range(-3, 13 + TUNNEL_TRAIN.width)
+    noses = range(-3, 15 + TUNNEL_TRAIN.width)  # until the tail lamp is in the tunnel
     frames = [tunnel_frame(n) for n in noses] + [tunnel_scene() for _ in range(8)]
     return Piece("tunnels", "Train between two tunnels", frames, hold=90)
 

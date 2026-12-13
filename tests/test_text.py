@@ -267,7 +267,7 @@ def test_collections_themes_sets_and_checks(tmp_path, capsys):
     assert "collections.ini: [empty] lists no pieces" in errors
     assert collections.load(art, bad)["railway"].theme  # a theme wins over a set of the same name
     bad.write_text("pieces = no section\n")
-    assert collections.check(art, bad)[0].startswith("collections.ini does not parse")
+    assert collections.check(art, bad)[0].startswith("c.ini does not parse")
     assert collections.load(art, tmp_path / "missing.ini").keys() == collections.themes(art).keys()
 
     assert cli.main(["--art", str(art), "list"]) == 0
@@ -437,3 +437,58 @@ def test_site_leaves_no_less_than_sign_in_the_data(tmp_path, monkeypatch):
     data = html[start : html.index("</script>", start)]
     assert "<" not in data and "\\u003c!-- \\u003cscript>" in data
     assert json.loads(data)["collections"][-1]["title"] == "<!-- <script>"
+
+
+def test_a_text_piece_does_not_take_over_a_folder_added_by_hand(tmp_path, monkeypatch):
+    source = tmp_path / "pieces"
+    source.mkdir()
+    (source / "mine.txt").write_text(frame_text("Y" + "." * 15))
+    monkeypatch.setattr("gfart.build.all_pieces", lambda: all_pieces(source))
+    monkeypatch.setattr("gfart.build.text_pieces", lambda: text_pieces(source))
+    art = tmp_path / "art"
+    (art / "mine").mkdir(parents=True)
+    (art / "mine" / "0.bmp").write_bytes(b"hand made")
+    (art / "mine" / "credits.txt").write_text("by a friend\n")
+    with pytest.raises(ValueError, match=r"would replace art/mine/, which holds credits.txt"):
+        build.build(art)
+    assert (art / "mine" / "0.bmp").read_bytes() == b"hand made"
+    (art / "mine" / "credits.txt").unlink()  # the owner gives it up
+    build.build(art)
+    assert (art / "mine" / "0.bmp").read_bytes() != b"hand made"
+
+
+def test_a_label_in_prose_is_no_setting():
+    assert len(textart.parse("Note: I used warm colours.\n" + frame_text()).frames) == 1
+    with pytest.raises(textart.TextArtError, match="unknown setting 'hodl'"):
+        textart.parse("hodl: 200\n" + frame_text())
+
+
+def test_collections_review_round_seven(tmp_path, capsys):
+    from gfart import collections
+
+    art = tmp_path / "art"
+    build.build(art)
+    sets = tmp_path / "c.ini"
+    sets.write_text("[pint]\npieces = cheers\n[cold]\npieces = snow,\n")
+    assert "collections.ini: [pint] is also a folder in art/; give the set another name" in collections.check(art, sets)
+    with pytest.raises(ValueError, match="'pint' is both a folder and a set"):
+        collections.resolve(["pint"], art, sets)
+    assert collections.load(art, sets)["cold"].pieces == ["snow"]
+    assert collections.resolve(["cold"], art, sets) == {"snow"}
+
+    sets.write_text("pieces = train\n")
+    with pytest.raises(ValueError, match=r"c\.ini does not parse"):
+        collections.load(art, sets)
+    assert collections.check(art, sets)[0].startswith("c.ini does not parse")
+
+
+def test_animation_settings_name_the_file_and_want_lower_case(tmp_path):
+    folder = tmp_path / "odd"
+    folder.mkdir()
+    (folder / "config.ini").write_text("hold = 250\n")
+    with pytest.raises(ValueError, match=r"odd/config.ini does not parse"):
+        layout.animation(folder)
+    assert "config.ini: write [Animation] in lower case, as [animation]" in layout.check_ini(
+        "[Animation]\nhold = 250\n"
+    )
+    assert not layout.check_ini("[animation]\nhold = 250\n")
