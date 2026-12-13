@@ -51,6 +51,8 @@ def decode(data: bytes) -> tuple[int, int, list[list[RGB]]]:
     # firmware rejects because it checks for 0.
     if compression != 0:
         raise BmpError(f"compression type {compression}; Game Frame needs uncompressed")
+    if not 0 < width <= 4096 or not 0 < abs(height) <= 4096:
+        raise BmpError(f"implausible size {width}x{height}")
     bottom_up = height > 0
     height = abs(height)
     step = depth // 8
@@ -76,4 +78,14 @@ def to_frame(data: bytes) -> Frame:
         raise BmpError(f"{width}x{height}; every frame must be {SIZE}x{SIZE}")
     frame = Frame()
     frame.px = [list(row) for row in rows]
+    return frame
+
+
+def top_left(data: bytes) -> Frame:
+    """The 16x16 the panel shows first, for images larger than the panel."""
+    width, height, rows = decode(data)
+    if width < SIZE or height < SIZE:
+        raise BmpError(f"{width}x{height} is smaller than {SIZE}x{SIZE}")
+    frame = Frame()
+    frame.px = [list(row[:SIZE]) for row in rows[:SIZE]]
     return frame

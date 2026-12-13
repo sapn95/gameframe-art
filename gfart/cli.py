@@ -54,7 +54,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         if args.stock:
             archive = sync.fetch_stock(args.stock, _cache())
             stock = sync.extract_stock(archive, Path(tmp))
-        log = sync.sync(args.art, args.card, stock=stock, dry_run=args.dry_run, force=args.force)
+        log = sync.sync(args.art, args.card, stock=stock, dry_run=args.dry_run, force=args.force, adopt=args.adopt)
     for line in log:
         print(line)
     print(("would change" if args.dry_run else "changed") + f" {len(log)} item(s) on {args.card}")
@@ -66,7 +66,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 def cmd_format(args: argparse.Namespace) -> int:
     print(sync.format_card(args.disk, args.name, args.confirm) + ": done")
-    print(f"next: gfart sync /Volumes/{args.name} --stock v1|v2")
+    print(f"next: gfart sync /Volumes/{args.name} --stock v2    (v1 for the Kickstarter frame)")
     return 0
 
 
@@ -90,7 +90,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
 
     args.out.mkdir(parents=True, exist_ok=True)
     for folder in layout.art_folders(args.art):
-        frames = [bmp.to_frame(p.read_bytes()) for p in sorted(folder.glob("*.bmp"), key=lambda p: int(p.stem))]
+        frames = [bmp.top_left(p.read_bytes()) for p in sorted(folder.glob("*.bmp"), key=lambda p: int(p.stem))]
         hold = None
         ini = folder / "config.ini"
         if ini.exists():
@@ -123,6 +123,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true", help="show what would change and change nothing")
     s.add_argument("--force", action="store_true", help="skip the mount point and file system checks")
     s.add_argument("--eject", action="store_true", help="eject the card afterwards (macOS)")
+    s.add_argument("--adopt", action="store_true", help="take over card folders with the same name as ours")
     s.set_defaults(func=cmd_sync)
 
     s = sub.add_parser("format", help="erase a card to FAT32 (macOS; asks for --confirm)")

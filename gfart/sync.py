@@ -14,15 +14,17 @@ import http.client
 import os
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .layout import NAME, art_folders, check_folder
+from .layout import art_folders, check_folder, check_name
 
 MANIFEST = "GFART.TXT"
+PROC_MOUNTS = Path("/proc/mounts")
 DISKUTIL = "/usr/sbin/diskutil"
 
 # macOS writes these onto every FAT card it mounts. The firmware counts any
@@ -63,13 +65,14 @@ def filesystem(card: Path) -> str | None:
     if platform.system() == "Darwin":
         info = _diskutil_info(str(card)) or {}
         return str(info.get("FilesystemType", "")).lower() or None
-    mounts = Path("/proc/mounts")
+    mounts = PROC_MOUNTS
     if not mounts.exists():
         return None
     best, fstype = "", None
     target = str(card.resolve()).rstrip("/") + "/"
     for line in mounts.read_text().splitlines():
-        parts = line.split()
+        # /proc/mounts writes a space in a path as \040, a tab as \011.
+        parts = [re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), p) for p in line.split()]
         if len(parts) >= 3 and target.startswith(parts[1].rstrip("/") + "/") and len(parts[1]) > len(best):
             best, fstype = parts[1], parts[2].lower()
     return fstype
@@ -128,6 +131,8 @@ def _copy_tree(src: Path, dst: Path, dry_run: bool, log: list[str], label: str) 
         dst.mkdir(parents=True, exist_ok=True)
     wanted = {p.name: p for p in src.iterdir()}
     present = {p.name: p for p in dst.iterdir()} if dst.is_dir() else {}
+    # FAT does not tell 0.BMP from 0.bmp: compare names the way the card does.
+    wanted_folded = {name.casefold() for name in wanted}
     for name, path in sorted(wanted.items()):
         target = dst / name
         if path.is_dir():
@@ -137,7 +142,7 @@ def _copy_tree(src: Path, dst: Path, dry_run: bool, log: list[str], label: str) 
             if not dry_run:
                 target.write_bytes(path.read_bytes())
     for name, path in sorted(present.items()):
-        if name not in wanted:
+        if name.casefold() not in wanted_folded:
             log.append(f"remove {label}/{name}")
             if dry_run:
                 continue
@@ -148,6 +153,12 @@ def _copy_tree(src: Path, dst: Path, dry_run: bool, log: list[str], label: str) 
 
 
 def clean_litter(card: Path, dry_run: bool, log: list[str]) -> None:
+    # The marker goes first: macOS gives every file it creates on FAT a ._
+    # twin, and this one would otherwise appear after the sweep below.
+    if not (card / NO_INDEX).exists():
+        log.append(f"create {NO_INDEX}")
+        if not dry_run:
+            (card / NO_INDEX).write_bytes(b"")
     for name in LITTER_DIRS:
         path = card / name
         if path.is_dir():
@@ -162,13 +173,14 @@ def clean_litter(card: Path, dry_run: bool, log: list[str]) -> None:
                 log.append(f"remove {path.relative_to(card)} (macOS)")
                 if not dry_run:
                     path.unlink()
-    if not (card / NO_INDEX).exists():
-        log.append(f"create {NO_INDEX}")
-        if not dry_run:
-            (card / NO_INDEX).write_bytes(b"")
 
 
-def _preflight(art: Path, card: Path, stock: dict[str, Path], force: bool) -> dict[str, Path]:
+def _owned(card: Path) -> set[str]:
+    manifest = card / MANIFEST
+    return set(manifest.read_text().split()) if manifest.exists() else set()
+
+
+def _preflight(art: Path, card: Path, stock: dict[str, Path], force: bool, adopt: bool) -> dict[str, Path]:
     if not card.is_dir():
         raise SyncError(f"{card} is not a directory; is the card mounted?")
     if not force:
@@ -186,6 +198,13 @@ def _preflight(art: Path, card: Path, stock: dict[str, Path], force: bool) -> di
         raise SyncError(f"folders also on the stock card: {', '.join(clash)}")
     if not stock and not (card / "00system").is_dir():
         raise SyncError("the card has no 00system folder; sync once with --stock v1 or --stock v2")
+    on_card = {p.name.casefold() for p in card.iterdir() if p.is_dir()}
+    foreign = sorted(n for n in ours if n.casefold() in on_card and n not in _owned(card))
+    if foreign and not adopt:
+        raise SyncError(
+            f"the card already has folders this tool did not create: {', '.join(foreign)}. "
+            "A sync would overwrite them: back them up or rename them, or pass --adopt to let it."
+        )
     return ours
 
 
@@ -196,22 +215,22 @@ def sync(
     stock: dict[str, Path] | None = None,
     dry_run: bool = False,
     force: bool = False,
+    adopt: bool = False,
 ) -> list[str]:
     """Copy art (and optionally the stock card) to card; returns what it did."""
     stock = stock or {}
-    ours = _preflight(art, card, stock, force)
+    ours = _preflight(art, card, stock, force, adopt)
+    before = _owned(card)
     log: list[str] = []
     for name, path in {**stock, **ours}.items():
         _copy_tree(path, card / name, dry_run, log, name)
 
     manifest = card / MANIFEST
-    before = set(manifest.read_text().split()) if manifest.exists() else set()
-    stock_names = {n.lower() for n in stock}
     for name in sorted(before - set(ours)):
         # Only names this tool could have written: a hand-edited manifest must
-        # not be able to point the delete anywhere else.
+        # not be able to point the delete at 00system, a stock folder or a path.
         target = card / name
-        if NAME.match(name) and name not in stock_names and target.is_dir():
+        if not check_name(name) and target.is_dir():
             log.append(f"remove {name}/ (no longer in the repository)")
             if not dry_run:
                 shutil.rmtree(target)

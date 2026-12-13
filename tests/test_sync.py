@@ -299,3 +299,44 @@ def test_cli_format(monkeypatch, capsys):
 def test_cache_follows_xdg(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     assert cli._cache() == Path(tmp_path) / "gameframe-art"
+
+
+def test_sync_refuses_foreign_folder_with_our_name_unless_adopted(art, card):
+    (card / "zug").mkdir()
+    (card / "zug" / "0.bmp").write_bytes(b"my own drawing")
+    with pytest.raises(sync.SyncError, match="did not create: zug"):
+        sync.sync(art, card, force=True)
+    assert (card / "zug" / "0.bmp").read_bytes() == b"my own drawing"
+    sync.sync(art, card, force=True, adopt=True)
+    assert (card / "zug" / "0.bmp").read_bytes() == (art / "zug" / "0.bmp").read_bytes()
+
+
+def test_sync_compares_names_like_fat_does(art, card):
+    sync.sync(art, card, force=True)
+    upper = card / "zug" / "0.BMP"
+    (card / "zug" / "0.bmp").rename(upper)
+    sync.sync(art, card, force=True)
+    names = {p.name.casefold() for p in (card / "zug").iterdir()}
+    assert "0.bmp" in names
+
+
+def test_manifest_cannot_delete_system_or_stock_folders(art, card):
+    (card / "heart").mkdir()
+    (card / sync.MANIFEST).write_text("00system\nheart\n")
+    sync.sync(art, card, force=True)
+    assert (card / "00system").is_dir()
+    assert (card / "heart").is_dir()
+
+
+def test_filesystem_on_linux_reads_escaped_mount_points(monkeypatch, tmp_path):
+    mounts = tmp_path / "mounts"
+    card = tmp_path / "my card"
+    card.mkdir()
+    escaped = str(card).replace(" ", "\\040")
+    mounts.write_text(f"/dev/root / ext4 rw 0 0\n/dev/sdb1 {escaped} vfat rw 0 0\n")
+    monkeypatch.setattr(sync.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(sync, "PROC_MOUNTS", mounts)
+    assert sync.filesystem(card) == "vfat"
+    assert sync.filesystem(tmp_path) == "ext4"
+    monkeypatch.setattr(sync, "PROC_MOUNTS", tmp_path / "missing")
+    assert sync.filesystem(card) is None
