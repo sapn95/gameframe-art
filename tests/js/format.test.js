@@ -158,3 +158,8 @@ test("prose around a fenced answer is ignored, still images keep their settings"
   const many = { frames: Array(PF.MAX_FRAMES + 1).fill(piece.frames[0]) };
   assert.throws(() => PF.dump(many, PALETTE), /at most/);
 });
+
+test("a backtick cannot name a colour", () => {
+  const frame = Array(16).fill("................").join("\n");
+  assert.throws(() => PF.parse("colors: `=#ff0000\n" + frame, PALETTE), /cannot name a colour/);
+});

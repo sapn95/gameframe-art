@@ -27,6 +27,7 @@
       <label class="inline">Brightness <input id="brightness" type="range" min="10" max="100" value="100"></label>
     </div>
     <p id="status" class="status" role="status"></p>
+    <p id="store-warning" class="store-warning" role="alert" hidden>This browser did not keep your drawing. Download it from <b>Save</b> before you close the page.</p>
   </section>
 
   <section class="side">
@@ -47,7 +48,7 @@
           <button type="button" id="dl-set" class="primary" disabled>Download for the SD card</button>
           <button type="button" id="clear-set">Clear</button>
         </div>
-        <p class="hint">With gfart: <code id="set-cmd">uv run gfart sync /Volumes/GAMEFRAME</code></p>
+        <p class="hint">With gfart: <code id="set-cmd">uv run gfart sync /Volumes/GAMEFRAME</code> <span id="set-note"></span></p>
       </div>
       <p>Click a piece to play it. Then change it in <b>Draw</b>, or start your own from scratch.</p>
       <div id="gallery"></div>
@@ -132,7 +133,7 @@
       <details open>
         <summary>Getting it onto the frame</summary>
         <ol>
-          <li>Unzip the download. It holds one folder named like your piece, with <code>0.bmp</code>, <code>1.bmp</code> ... and a <code>config.ini</code>.</li>
+          <li>Unzip the download. It holds one folder named like your piece with <code>0.bmp</code>; an animation also has <code>1.bmp</code> ... and a <code>config.ini</code>.</li>
           <li>Copy that folder to the top level of the card, next to <code>00system</code>.</li>
           <li>On a Mac, run this before you eject, or the frame shows the hidden folders macOS adds as empty slots: <code>dot_clean -m /Volumes/GAMEFRAME; rm -rf /Volumes/GAMEFRAME/.fseventsd /Volumes/GAMEFRAME/.Spotlight-V100</code></li>
         </ol>
