@@ -935,16 +935,22 @@
       /* nothing chosen yet */
     }
     wire();
+    showTab(activeTab); // only the selected tab is in the tab order
     renderCollections();
     renderGallery();
     setTool("pen");
     setColour(PALETTE.R);
-    const wanted = LIBRARY.find((p) => "#" + p.name === location.hash);
+    let wanted = LIBRARY.find((p) => "#" + p.name === location.hash);
     let saved = null;
     try {
       saved = localStorage.getItem(STORE);
     } catch {
       saved = null;
+    }
+    // A link to a gallery piece must not silently replace last time's drawing.
+    if (wanted && saved && !window.confirm(`Open ${wanted.name}? It replaces the drawing you were working on.`)) {
+      wanted = null;
+      unlink();
     }
     if (wanted) {
       load(wanted, wanted);
