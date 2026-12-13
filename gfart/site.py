@@ -7,6 +7,7 @@ time; GitHub Pages serves the result.
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from pathlib import Path
@@ -23,6 +24,8 @@ ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 def prompt_text(path: Path = PROMPT) -> str:
     """The prompt itself: the ```text block of docs/ai-prompt.md."""
+    if not path.exists():
+        raise ValueError(f"{path} is missing; run gfart site from a checkout of the repository")
     match = re.search(r"^```text\n(.*?)^```", path.read_text(encoding="utf-8"), re.DOTALL | re.MULTILINE)
     if not match:
         raise ValueError(f"{path} has no ```text block")
@@ -40,12 +43,16 @@ def encode(frames: list[Frame]) -> dict[str, object]:
                 if rgb not in index:
                     index[rgb] = len(colours)
                     colours.append(rgb)
-    width = 1 if len(colours) <= len(ALPHABET) else 2
-    if len(colours) > len(ALPHABET) ** 2:
-        raise ValueError("too many colours in one piece for the simulator")
+    width = 1
+    while len(colours) > len(ALPHABET) ** width:
+        width += 1
 
     def code(i: int) -> str:
-        return ALPHABET[i] if width == 1 else ALPHABET[i // len(ALPHABET)] + ALPHABET[i % len(ALPHABET)]
+        digits = []
+        for _ in range(width):
+            i, digit = divmod(i, len(ALPHABET))
+            digits.append(ALPHABET[digit])
+        return "".join(reversed(digits))
 
     return {
         "colors": [f"{r:02x}{g:02x}{b:02x}" for r, g, b in colours],
@@ -66,6 +73,13 @@ def data(art: Path) -> dict[str, object]:
             continue
         piece = meta.get(folder.name)
         settings = layout.animation(folder)
+        sizes = {bmp.decode(p.read_bytes())[:2] for p in paths}
+        # The panel shows the top left 16x16 of a larger image; downloads
+        # need the files themselves, or the folder would no longer pan.
+        raw = None
+        if sizes != {(16, 16)}:
+            files = [*paths, *folder.glob("config.ini")]
+            raw = {p.name: base64.b64encode(p.read_bytes()).decode() for p in files}
         pieces.append(
             {
                 "name": folder.name,
@@ -75,6 +89,7 @@ def data(art: Path) -> dict[str, object]:
                 "loop": settings.get("loop", True),
                 "finish": settings.get("finish", False),
                 **encode([bmp.top_left(p.read_bytes()) for p in paths]),
+                **({"raw": raw} if raw else {}),
             }
         )
     # By theme, and within a theme in the order the theme module lists them.

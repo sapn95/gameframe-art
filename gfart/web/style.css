@@ -94,3 +94,4 @@ summary { cursor: pointer; color: var(--muted); }
 .chips small { color: var(--muted); }
 .chips .set { border-style: dashed; }
 .tile.out { opacity: .4; }
+#panel:focus-visible { outline: 2px solid #8fb8ff; outline-offset: 6px; }

@@ -293,3 +293,52 @@ def test_site_lists_the_collections(tmp_path):
     data = site.data(art)
     names = [c["name"] for c in data["collections"]]
     assert names[:2] == ["bahn", "alp"] and "winter" in names
+
+
+def test_a_full_row_that_reads_like_a_label_stays_a_row():
+    piece = textart.parse("colors: f=#ff0000 1=#00ff00\n" + frame_text("f" + "1" * 15))
+    assert piece.frames[0].get(0, 0) == (255, 0, 0)
+
+
+def test_build_refuses_duplicates_before_writing(tmp_path, monkeypatch):
+    twin = all_pieces()[0]
+    monkeypatch.setattr("gfart.build.all_pieces", lambda: [twin, twin])
+    with pytest.raises(ValueError, match="two pieces share the folder name"):
+        build.build(tmp_path / "art")
+    assert not (tmp_path / "art").exists()
+
+
+def test_site_needs_the_prompt_file(tmp_path):
+    with pytest.raises(ValueError, match="run gfart site from a checkout"):
+        site.prompt_text(tmp_path / "missing.md")
+
+
+def test_site_encodes_any_number_of_colours():
+    frames = []
+    for n in range(17):
+        f = Frame()
+        for i in range(256):
+            f.px[i // 16][i % 16] = (n, i, 1)
+        frames.append(f)
+    encoded = site.encode(frames)
+    assert encoded["width"] == 3 and len(encoded["frames"][0]) == 768
+    assert encoded["frames"][0][:3] == "AAA" and encoded["frames"][16][-3:] == "BD/"  # 4351 = 1, 3, 63
+
+
+def test_site_keeps_the_files_of_images_that_pan(tmp_path):
+    import base64
+    import struct
+
+    art = tmp_path / "art"
+    (art / "wide").mkdir(parents=True)
+    row = bytes(32 * 3)
+    data = struct.pack("<2sIHHI", b"BM", 54 + 16 * len(row), 0, 0, 54)
+    data += struct.pack("<IiiHHIIiiII", 40, 32, 16, 1, 24, 0, 16 * len(row), 2835, 2835, 0, 0) + row * 16
+    (art / "wide" / "0.bmp").write_bytes(data)
+    (art / "wide" / "config.ini").write_text("[translate]\nmoveX = 1\n")
+    wide = next(p for p in site.data(art)["pieces"] if p["name"] == "wide")
+    assert base64.b64decode(wide["raw"]["0.bmp"]) == data
+    assert set(wide["raw"]) == {"0.bmp", "config.ini"}
+    build.build(art)
+    zug = next(p for p in site.data(art)["pieces"] if p["name"] == "zug")
+    assert "raw" not in zug

@@ -76,7 +76,8 @@
     text.split(/\r?\n/).forEach((raw, i) => {
       const n = i + 1;
       const line = raw.trim();
-      if (!line || line.startsWith("```") || LABEL.test(line)) return endBlock();
+      // A 16-character line is a row even if it reads like "f111...".
+      if (!line || line.startsWith("```") || (line.length !== SIZE && LABEL.test(line))) return endBlock();
       if (line.startsWith("#")) return undefined;
       const match = SETTING.exec(line);
       if (match) {
