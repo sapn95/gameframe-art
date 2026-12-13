@@ -54,11 +54,15 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
+    if args.system_only and not args.stock:
+        raise sync.SyncError("--system-only picks from the stock card: add --stock v1 or --stock v2")
     with tempfile.TemporaryDirectory() as tmp:
         stock = None
         if args.stock:
             archive = sync.fetch_stock(args.stock, _cache())
             stock = sync.extract_stock(archive, Path(tmp))
+            if args.system_only:
+                stock = {"00system": stock["00system"]}
         only = [name for name in (args.only or "").replace(",", " ").split() if name]
         log = sync.sync(
             args.art,
@@ -160,6 +164,9 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("card", type=Path, help="the card's mount point, e.g. /Volumes/GAMEFRAME")
     s.add_argument(
         "--stock", choices=sorted(sync.STOCK), help="also put the LEDSEQ stock card on it (00system included)"
+    )
+    s.add_argument(
+        "--system-only", action="store_true", help="with --stock: only its 00system folder, none of its animations"
     )
     s.add_argument("--dry-run", action="store_true", help="show what would change and change nothing")
     s.add_argument("--force", action="store_true", help="skip the mount point and file system checks")

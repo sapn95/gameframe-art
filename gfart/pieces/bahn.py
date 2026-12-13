@@ -1,7 +1,10 @@
 """Railway: a red train in the Alps, at night in the snow, on a viaduct, a
-main signal, and a train coming at you in the dark."""
+main signal, a train coming at you in the dark, a cable car, a train between
+two tunnels, a freight train along a lake and a level crossing."""
 
 from __future__ import annotations
+
+import math
 
 from ..canvas import PALETTE, SIZE, Frame, Sprite
 from . import Piece
@@ -264,4 +267,170 @@ def gondle() -> Piece:
     return Piece("gondle", "Cable car", [gondola(x) for x in stops], hold=160)
 
 
-PIECES = [zug, wiezug, signal, viadukt, zugfront, gondle]
+def tunnel_scene() -> Frame:
+    """Two mountains with a tunnel portal each and a stone bridge between."""
+    f = Frame(PALETTE["c"])
+    for x in range(SIZE):
+        top = min(x, 15 - x) + 1  # peaks at both edges, the valley in the middle
+        if top < 8:
+            f.fill_rect(x, top, 1, SIZE - top, "G")
+            f.fill_rect(x, top, 1, max(0, 4 - top), "S")
+    for x, y in ((5, 9), (10, 9), (4, 8), (11, 8)):  # firs on the slopes
+        f.set(x, y, "n")
+    f.fill_rect(3, 13, 10, 3, "B")  # the river
+    f.fill_rect(3, 12, 10, 1, "T")  # the bridge deck
+    for x in (5, 10):
+        f.fill_rect(x, 13, 1, 3, "t")  # its piers
+    for side in (0, 13):  # portals: a dark opening in a stone frame
+        f.fill_rect(side, 7, 3, 1, "T")
+        f.fill_rect(side + (2 if side == 0 else 0), 7, 1, 5, "T")
+        f.fill_rect(side + (0 if side == 0 else 1), 8, 2, 4, "K")
+    return f
+
+
+TUNNEL_TRAIN = SMALL_TRAIN.mirrored()
+
+
+def tunnel_frame(nose: int) -> Frame:
+    """The train runs right; nose is the x of its front pixel."""
+    scene = tunnel_scene()
+    f = scene.copy()
+    tail = nose - TUNNEL_TRAIN.width + 1
+    f.blit(TUNNEL_TRAIN, tail, 8)
+    f.set(nose, 10, "Y")  # headlight
+    for y in range(8, 12):  # inside the mountains the train is hidden
+        for x in (*range(0, 3), *range(13, SIZE)):
+            f.set(x, y, scene.get(x, y))
+    if -3 <= nose <= 1:  # its light in the left tunnel before it comes out
+        f.set(1, 10, "O" if nose < 0 else "Y")
+    if 13 <= tail <= 15:  # and the tail lamp going into the right one
+        f.set(14, 10, "r")
+    return f
+
+
+def gotthard() -> Piece:
+    noses = range(-3, 13 + TUNNEL_TRAIN.width)
+    frames = [tunnel_frame(n) for n in noses] + [tunnel_scene() for _ in range(8)]
+    return Piece("gotthard", "Train between two tunnels", frames, hold=90)
+
+
+FREIGHT_LOCO = Sprite("""
+    ...G....G..
+    .RRRRRRRRRR
+    RqRRRRRRRqR
+    RRRRRRRRRRR
+    gKKggggKKgg
+""")
+
+
+def freight_wagon(colour: str) -> Sprite:
+    return Sprite(f"""
+        {colour * 7}.
+        {colour * 7}.
+        ggggggg.
+        .K...K..
+    """)
+
+
+CONTAINERS = ["B", "O", "N", "Y", "w", "P", "R"]
+
+
+def freight_train() -> Sprite:
+    parts = [FREIGHT_LOCO.recoloured({})] + [freight_wagon(c) for c in CONTAINERS]
+    width = sum(part.width for part in parts) + 1
+    whole = Sprite.__new__(Sprite)
+    whole.rows = [[None] * width for _ in range(5)]
+    x = 1
+    for part in parts:
+        top = 5 - part.height
+        for dy, row in enumerate(part.rows):
+            for dx, colour in enumerate(row):
+                if colour is not None:
+                    whole.rows[top + dy][x + dx] = colour
+        x += part.width
+    return whole
+
+
+def lake(t: int) -> Frame:
+    f = Frame(PALETTE["c"])
+    for peak_x, peak_y in ((3, 1), (10, 2), (15, 1)):
+        for y in range(peak_y, 6):
+            spread = y - peak_y
+            for x in range(peak_x - spread, peak_x + spread + 1):
+                f.set(x, y, "S" if y - peak_y < 2 else "G")
+    f.fill_rect(0, 5, SIZE, 4, "B")
+    for i, (x, y) in enumerate(((2, 6), (7, 7), (12, 6), (5, 8), (14, 8))):
+        if (t + i * 3) % 6 < 2:
+            f.set(x, y, "C")
+    f.fill_rect(0, 12, SIZE, 1, "w")
+    for x in range(SIZE):
+        f.set(x, 13, "M" if x % 2 == 0 else "g")
+    f.fill_rect(0, 14, SIZE, 2, "N")
+    return f
+
+
+def gueter() -> Piece:
+    """A long freight train with coloured containers along a lake."""
+    train = freight_train()
+    frames = []
+    for t in range(SIZE + train.width + 2):
+        frames.append(lake(t).blit(train, SIZE - t, 7))
+    return Piece("gueter", "Freight train along a lake", frames, hold=60, finish=True)
+
+
+def line(frame: Frame, x0: int, y0: int, x1: int, y1: int, colours: list[str]) -> None:
+    """A straight line from (x0, y0), its colours repeating along it."""
+    steps = max(abs(x1 - x0), abs(y1 - y0))
+    for i in range(steps + 1):
+        x = x0 + round((x1 - x0) * i / steps) if steps else x0
+        y = y0 + round((y1 - y0) * i / steps) if steps else y0
+        frame.set(x, y, colours[(i // 2) % len(colours)])
+
+
+def crossing(angle: int, lamps: int, train_x: int | None) -> Frame:
+    """A level crossing: barrier at angle (90 up, 0 down), lamps 0, 1 or 2."""
+    f = Frame(PALETTE["c"])
+    f.fill_rect(0, 6, SIZE, 7, "N")
+    for x, y in ((1, 5), (2, 4), (3, 5), (6, 5)):  # a hedge on the horizon
+        f.set(x, y, "n")
+    f.fill_rect(0, 13, SIZE, 1, "w")
+    for x in range(SIZE):
+        f.set(x, 14, "M" if x % 2 == 0 else "g")
+    f.fill_rect(0, 15, SIZE, 1, "g")
+    if train_x is not None:
+        f.blit(train(lit=False), train_x, 7)
+    f.fill_rect(12, 5, 1, 11, "G")  # the post
+    f.fill_rect(12, 2, 3, 3, "K")  # the lamp box on top of it
+    f.set(12, 3, "R" if lamps == 1 else "r")
+    f.set(14, 3, "R" if lamps == 2 else "r")
+    # The arm pivots low on the post, in front of the wheels, where both its
+    # red and its white show against the train.
+    radians = math.radians(angle)
+    end_x = 11 - round(10 * math.cos(radians))
+    end_y = 12 - round(10 * math.sin(radians))
+    line(f, 11, 12, end_x, end_y, ["W", "R"])
+    return f
+
+
+def barriere() -> Piece:
+    """The lights start, the barrier comes down, a train passes, it goes up."""
+    frames = [crossing(90, 0, None) for _ in range(6)]
+    blink = 0
+
+    def lamps() -> int:
+        nonlocal blink
+        blink += 1
+        return 1 + (blink // 6) % 2
+
+    frames += [crossing(90, lamps(), None) for _ in range(6)]
+    frames += [crossing(a, lamps(), None) for a in (75, 60, 45, 30, 15)]
+    frames += [crossing(0, lamps(), None) for _ in range(6)]
+    width = train(lit=False).width
+    frames += [crossing(0, lamps(), x) for x in range(SIZE, -width - 1, -1)]
+    frames += [crossing(0, lamps(), None) for _ in range(4)]
+    frames += [crossing(a, lamps(), None) for a in (15, 30, 45, 60, 75)]
+    frames += [crossing(90, 0, None) for _ in range(4)]
+    return Piece("barriere", "Level crossing", frames, hold=70)
+
+
+PIECES = [zug, wiezug, signal, viadukt, zugfront, gondle, gotthard, gueter, barriere]

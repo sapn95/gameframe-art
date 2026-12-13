@@ -490,3 +490,20 @@ def test_a_remembered_piece_deleted_from_the_repository_leaves_the_card(art, car
     assert sync.selection(card) == ["kafi", "silvester"]
     with pytest.raises(ValueError, match="'kafi' is neither"):
         sync.sync(art, card, force=True, only=["kafi"])
+
+
+def test_system_only_takes_just_00system_from_the_stock_card(art, card, tmp_path, monkeypatch, capsys):
+    stock = tmp_path / "stock"
+    for name in ("00system", "mario"):
+        (stock / name).mkdir(parents=True)
+        (stock / name / "0.bmp").write_bytes(b"x")
+    monkeypatch.setattr(sync, "fetch_stock", lambda version, cache: Path("unused.zip"))
+    monkeypatch.setattr(sync, "extract_stock", lambda archive, dest: {p.name: p for p in sorted(stock.iterdir())})
+    shutil.rmtree(card / "00system")
+    argv = ["--art", str(art), "sync", str(card), "--force", "--stock", "v2", "--system-only", "--only", "bahn"]
+    assert cli.main(argv) == 0
+    assert (card / "00system" / "0.bmp").exists()
+    assert not (card / "mario").exists()
+    assert (card / "gotthard").is_dir() and not (card / "chlaus").exists()
+    assert cli.main(["--art", str(art), "sync", str(card), "--force", "--system-only"]) == 1
+    assert "--system-only picks from the stock card" in capsys.readouterr().err
