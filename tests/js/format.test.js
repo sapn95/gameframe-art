@@ -211,3 +211,9 @@ test("review round eleven: Unicode line ends, a commented section header", () =>
   assert.equal(PF.parse(Array(16).fill("................").join("\u2028"), PALETTE).frames.length, 1);
   assert.equal(PF.patchIni("[animation] # timing\nhold = 80\n", { hold: "120" }), "[animation] # timing\nhold = 120\n");
 });
+
+test("review round twelve: indented options, Unicode frame labels", () => {
+  assert.equal(PF.patchIni("[animation]\n  hold = 100\n  loop = false\n", { hold: "200", finish: "true" }), "[animation]\n  hold = 200\n  loop = false\n  finish = true\n");
+  const rows = Array(16).fill("................").join("\n");
+  assert.equal(PF.parse(rows + "\nFrame \u0662\n" + rows, PALETTE).frames.length, 2);
+});
