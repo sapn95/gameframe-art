@@ -74,7 +74,10 @@ What a sync does:
   keep its old tail.
 - It writes the folders it owns to `GFART.TXT` on the card. A folder deleted
   from the repository is deleted from the card on the next sync. Folders it did
-  not put there, such as the stock art or your own, are never touched.
+  not put there, such as the stock art or your own, are left alone.
+- If the card already has a folder of yours with the same name as one in
+  `art/`, it stops and names it, because a sync would overwrite it. Rename or
+  back up that folder, or pass `--adopt` to let the sync take it over.
 - It removes what macOS leaves on FAT cards (`.fseventsd`, `.Spotlight-V100`,
   `._*` files). The firmware treats every directory in the root as an
   animation, so those would otherwise show up as blank slots.
@@ -125,17 +128,26 @@ A `config.ini` is optional:
 
 ```ini
 [animation]
-hold = 100      # milliseconds per frame
-loop = true     # loop while the folder is on screen
-finish = false  # play to the last frame before moving on
+# milliseconds per frame
+hold = 100
+# loop while the folder is on screen
+loop = true
+# play to the last frame before moving on
+finish = false
 
-[translate]     # for images larger than 16x16
-moveX = 1       # pixels per frame
+# for images larger than 16x16
+[translate]
+# pixels per frame
+moveX = 1
 moveY = 0
 loop = true
-panoff = true   # start and end off screen
+# start and end off screen
+panoff = true
 nextFolder = zug
 ```
+
+Comments go on their own line. The firmware would read a comment after a
+value as part of the value.
 
 ### Drawing for LEDs
 

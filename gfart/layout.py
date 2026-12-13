@@ -125,7 +125,10 @@ def check_name(name: str) -> list[str]:
 
 
 def check_ini(text: str) -> list[str]:
-    parser = configparser.ConfigParser(comment_prefixes=("#", ";"), inline_comment_prefixes=None)
+    # No interpolation: the firmware reads values literally, so a "%" is just a
+    # character, and no inline comments: the firmware would read them as part
+    # of the value.
+    parser = configparser.ConfigParser(comment_prefixes=("#", ";"), inline_comment_prefixes=None, interpolation=None)
     try:
         parser.read_string(text)
     except configparser.Error as exc:

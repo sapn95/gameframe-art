@@ -176,3 +176,18 @@ def test_check_folder_reports_each_problem(tmp_path):
 def test_check_folder_wants_frames(tmp_path):
     (tmp_path / "empty").mkdir()
     assert "no frames" in layout.check_folder(tmp_path / "empty").errors[0]
+
+
+def test_bmp_refuses_implausible_sizes():
+    with pytest.raises(bmp.BmpError, match="implausible"):
+        bmp.decode(_bmp(width=0))
+
+
+def test_top_left_crops_larger_images():
+    assert bmp.top_left(_bmp(width=32, height=48)) == Frame()
+    with pytest.raises(bmp.BmpError, match="smaller"):
+        bmp.top_left(_bmp(width=8))
+
+
+def test_ini_values_are_literal():
+    assert layout.check_ini("[translate]\nnextFolder = 100%\n") == []
