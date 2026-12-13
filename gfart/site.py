@@ -133,8 +133,9 @@ def data(art: Path) -> dict[str, object]:
 def page(art: Path) -> str:
     template = (WEB / "index.html").read_text(encoding="utf-8")
     payload = json.dumps(data(art), separators=(",", ":"), ensure_ascii=False)
-    # Inside <script>, "</" could end the element early; "<\/" is the same JSON.
-    payload = payload.replace("</", "<\\/")
+    # Inside <script>, "</" or "<!--" would change how HTML reads the element;
+    # "\u003c" is the same JSON and no "<" is left.
+    payload = payload.replace("<", "\\u003c")
     parts = {
         "/*STYLE*/": (WEB / "style.css").read_text(encoding="utf-8"),
         "/*FORMAT*/": (WEB / "piece-format.js").read_text(encoding="utf-8"),

@@ -17,7 +17,7 @@ docs/ai-prompt.md asks for, and the one pieces/*.txt are written in::
 "." is an LED that is off. Every other character is a colour from the palette
 in gfart.canvas, or one defined on the colors line. The parser forgives what
 chat answers tend to add: code fences, "Frame 2" labels, "#" comments, lines
-of prose and pixels separated by spaces. gfart/site/piece-format.js is the same parser for
+of prose and pixels separated by spaces. gfart/web/piece-format.js is the same parser for
 the browser; tests/js checks that both read every piece alike.
 """
 
@@ -39,7 +39,9 @@ FREE = "".join(c for c in SPARE if c not in PALETTE)
 
 _SETTING = re.compile(r"^([A-Za-z]+)\s*[:=]\s*(.*)$")
 _LABEL = re.compile(r"^(frame|f)\s*\d*\s*[:.)]?$", re.IGNORECASE)
-_COLOUR = re.compile(r"(\S)\s*=\s*#?([0-9a-fA-F]{6})\b")
+# One printable ASCII character per colour, so that Python and the browser
+# count the pixels of a row alike.
+_COLOUR = re.compile(r"([!-~])\s*=\s*#?([0-9a-fA-F]{6})\b")
 _TRUE = {"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}
 
 
@@ -84,13 +86,14 @@ class _Reader:
         self.errors: list[str] = []
         self.block: list[tuple[int, str]] = []
         self.blocks: list[list[tuple[int, str]]] = []
+        self.too_many = False
 
     def setting(self, n: int, key: str, value: str) -> None:
         value = value.strip()
         if key in ("name", "title", "theme"):
             setattr(self.piece, key, value)
         elif key == "hold":
-            if not re.fullmatch(r"\d+", value) or int(value) > MAX_HOLD:
+            if not re.fullmatch(r"\d{1,6}", value) or int(value) > MAX_HOLD:
                 self.errors.append(f"line {n}: hold must be a number of milliseconds up to {MAX_HOLD}")
             else:
                 self.piece.hold = int(value)
@@ -101,8 +104,8 @@ class _Reader:
                 setattr(self.piece, key, _TRUE[value.lower()])
         else:  # colors
             found = _COLOUR.findall(value)
-            if not found:
-                self.errors.append(f"line {n}: colors needs entries like 1=#ff8800")
+            if not found or re.sub(r"[\s,;]", "", _COLOUR.sub("", value)):
+                self.errors.append(f"line {n}: colors needs entries like 1=#ff8800, and nothing else")
             for char, code in found:
                 if char in ".#:=`":
                     self.errors.append(f"line {n}: {char!r} cannot name a colour")
@@ -111,7 +114,12 @@ class _Reader:
 
     def end_block(self) -> None:
         if self.block:
-            self.blocks.append(self.block)
+            # Past the limit the frames are not even kept: a huge paste must
+            # not build them all before it is refused.
+            if len(self.blocks) < MAX_FRAMES:
+                self.blocks.append(self.block)
+            else:
+                self.too_many = True
             self.block = []
 
     def line(self, n: int, raw: str, outside: bool) -> None:
@@ -134,6 +142,9 @@ class _Reader:
                 self.errors.append(f"line {n}: unknown setting {match.group(1)!r}")
             return
         row = _row(line)
+        known = {*PALETTE, *self.piece.colours, "."}
+        if row is not None and not self.block and len(row) != SIZE and not set(row) <= known:
+            row = None  # a short remark before a frame, such as "Sure!"
         if row is not None:
             self.block.append((n, row))
 
@@ -177,8 +188,8 @@ def parse(text: str) -> TextPiece:
     reader.frames()
     if not reader.blocks and not reader.errors:
         reader.errors.append("no frames: a frame is 16 rows of 16 characters")
-    if len(reader.piece.frames) > MAX_FRAMES:
-        reader.errors.append(f"{len(reader.piece.frames)} frames; {MAX_FRAMES} at most")
+    if reader.too_many:
+        reader.errors.append(f"more than {MAX_FRAMES} frames; {MAX_FRAMES} at most")
     if reader.errors:
         raise TextArtError(reader.errors)
     return reader.piece

@@ -18,7 +18,9 @@
   const SPARE = "123456789DEHIJQUXefhijkosuxyz*+@%&$!?~^<>/";
   const SETTING = /^([A-Za-z]+)\s*[:=]\s*(.*)$/;
   const LABEL = /^(frame|f)\s*\d*\s*[:.)]?$/i;
-  const COLOUR = /(\S)\s*=\s*#?([0-9a-fA-F]{6})\b/g;
+  // One printable ASCII character per colour, so that Python and the browser
+  // count the pixels of a row alike.
+  const COLOUR = /([!-~])\s*=\s*#?([0-9a-fA-F]{6})\b/g;
   const TRUE = { true: true, yes: true, 1: true, false: false, no: false, 0: false };
   const INI_COMMENT = "# Made with gameframe-art";
 
@@ -46,8 +48,12 @@
     const errors = [];
     const blocks = [];
     let block = [];
+    let tooMany = false;
     const endBlock = () => {
-      if (block.length) blocks.push(block);
+      // Past the limit the frames are not even kept: a huge paste must not
+      // build them all before it is refused.
+      if (block.length && blocks.length < MAX_FRAMES) blocks.push(block);
+      else if (block.length) tooMany = true;
       block = [];
     };
     const setting = (n, key, raw) => {
@@ -55,7 +61,7 @@
       if (key === "name" || key === "title" || key === "theme") {
         piece[key] = value;
       } else if (key === "hold") {
-        if (!/^\d+$/.test(value) || Number(value) > MAX_HOLD) {
+        if (!/^\d{1,6}$/.test(value) || Number(value) > MAX_HOLD) {
           errors.push(`line ${n}: hold must be a number of milliseconds up to ${MAX_HOLD}`);
         } else {
           piece.hold = Number(value);
@@ -65,7 +71,8 @@
         else piece[key] = TRUE[value.toLowerCase()];
       } else {
         const found = [...value.matchAll(COLOUR)];
-        if (!found.length) errors.push(`line ${n}: colors needs entries like 1=#ff8800`);
+        const rest = value.replace(COLOUR, "").replace(/[\s,;]/g, "");
+        if (!found.length || rest) errors.push(`line ${n}: colors needs entries like 1=#ff8800, and nothing else`);
         for (const [, char, code] of found) {
           if (".#:=`".includes(char)) errors.push(`line ${n}: '${char}' cannot name a colour`);
           else piece.colours[char] = parseInt(code, 16);
@@ -97,7 +104,12 @@
         }
         return undefined;
       }
-      const pixels = row(line);
+      let pixels = row(line);
+      if (pixels !== null && !block.length && pixels.length !== SIZE) {
+        // A short remark before a frame, such as "Sure!", is not a row.
+        const known = (c) => c === "." || has(palette, c) || has(piece.colours, c);
+        if (![...pixels].every(known)) pixels = null;
+      }
       if (pixels !== null) block.push([n, pixels]);
       return undefined;
     });
@@ -131,7 +143,7 @@
       if (ok) piece.frames.push(frame);
     }
     if (!blocks.length && !errors.length) errors.push(`no frames: a frame is ${SIZE} rows of ${SIZE} characters`);
-    if (piece.frames.length > MAX_FRAMES) errors.push(`${piece.frames.length} frames; ${MAX_FRAMES} at most`);
+    if (tooMany) errors.push(`more than ${MAX_FRAMES} frames; ${MAX_FRAMES} at most`);
     if (errors.length) throw new TextArtError(errors);
     return piece;
   }

@@ -108,7 +108,7 @@ test("errors name their line", () => {
       assert.deepEqual(error.errors, [
         "line 1: hold must be a number of milliseconds up to 60000",
         "line 2: unknown setting 'mood'",
-        "line 3: colors needs entries like 1=#ff8800",
+        "line 3: colors needs entries like 1=#ff8800, and nothing else",
         "line 5: 8 pixels; a row needs 16",
         "line 6: 'X' is neither in the palette nor on the colors line",
       ]);
@@ -162,4 +162,13 @@ test("prose around a fenced answer is ignored, still images keep their settings"
 test("a backtick cannot name a colour", () => {
   const frame = Array(16).fill("................").join("\n");
   assert.throws(() => PF.parse("colors: `=#ff0000\n" + frame, PALETTE), /cannot name a colour/);
+});
+
+test("review cases: colour lines, long holds, short remarks", () => {
+  const frame = Array(16).fill("................").join("\n");
+  assert.throws(() => PF.parse("colors: 1=#112233 2=#abcdeg\n" + frame, PALETTE), /and nothing else/);
+  assert.throws(() => PF.parse("hold: " + "9".repeat(5000) + "\n" + frame, PALETTE), /hold must be/);
+  assert.equal(PF.parse("Sure!\n" + frame, PALETTE).frames.length, 1);
+  const short = ["R".repeat(15), ...Array(15).fill(".".repeat(16))].join("\n");
+  assert.throws(() => PF.parse(short, PALETTE), /15 pixels/);
 });
