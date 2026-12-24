@@ -211,3 +211,36 @@ def test_ini_lines_must_fit_the_firmware_buffer():
     for piece in all_pieces():
         ini = piece.config_ini()
         assert ini is None or all(len(line) <= layout.INI_LINE_MAX for line in ini.splitlines())
+
+
+def test_ini_lines_are_measured_in_bytes():
+    # 48 characters and 53 bytes: the frame's buffer counts the bytes.
+    line = "# " + "ü" * 5 + "x" * 41
+    assert len(line) == layout.INI_LINE_MAX
+    errors = layout.check_ini(line + "\n[animation]\nhold = 70\n")
+    assert "line 1 has 53 bytes" in errors[0]
+    # An umlaut is no fault by itself: 46 characters that are 48 bytes fit.
+    assert layout.check_ini("# " + "üü" + "x" * 42 + "\n[animation]\nhold = 70\n") == []
+
+
+@pytest.mark.parametrize("inside", ["\x0c", "\x1c", "\u2028"])
+def test_ini_lines_end_only_where_a_file_reader_ends_them(inside):
+    # str.splitlines() breaks at each of these; a reader of the file does not,
+    # so this is one line of more than 60 bytes and not two short ones.
+    errors = layout.check_ini("# " + "x" * 30 + inside + "x" * 30 + "\n[animation]\nhold = 70\n")
+    assert "at most 48" in errors[0]
+
+
+def test_check_folder_measures_config_ini_as_it_is_stored(tmp_path):
+    folder = tmp_path / "umlaut"
+    folder.mkdir()
+    (folder / "0.bmp").write_bytes(_bmp())
+    text = "# " + "ü" * 5 + "x" * 41 + "\n[animation]\nhold = 70\n"
+    (folder / "config.ini").write_bytes(text.encode("utf-8"))
+    assert layout.check_folder(folder).errors == [
+        "config.ini line 1 has 53 bytes; the firmware reads at most 48",
+    ]
+    # Another encoding is one more broken rule of this folder, not the end of
+    # the run for every folder after it.
+    (folder / "config.ini").write_bytes("# Zürich\n[animation]\nhold = 70\n".encode("latin-1"))
+    assert layout.check_folder(folder).errors == ["config.ini is not UTF-8 text"]

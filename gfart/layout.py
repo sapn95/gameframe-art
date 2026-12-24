@@ -128,12 +128,24 @@ def check_name(name: str) -> list[str]:
     return errors
 
 
-def check_ini(text: str) -> list[str]:
+def check_ini(text: str | bytes) -> list[str]:
+    # The firmware's buffer holds bytes, so a line is measured in the bytes of
+    # the file and not in characters: an umlaut is two of them. And the bytes
+    # are split the way a file reader splits them, at "\n" and "\r" only.
+    # str.splitlines() also breaks at a form feed and at U+2028, which made two
+    # short lines out of one that the frame reads as a single long one.
+    data = text.encode("utf-8") if isinstance(text, str) else text
     errors = [
-        f"config.ini line {n} has {len(line)} characters; the firmware reads at most {INI_LINE_MAX}"
-        for n, line in enumerate(text.splitlines(), 1)
+        f"config.ini line {n} has {len(line)} bytes; the firmware reads at most {INI_LINE_MAX}"
+        for n, line in enumerate(data.splitlines(), 1)
         if len(line) > INI_LINE_MAX
     ]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        # Reported like any other broken rule, for this folder alone. Left to
+        # the caller it ended the whole run on the first such file.
+        return [*errors, "config.ini is not UTF-8 text"]
     # No interpolation: the firmware reads values literally, so a "%" is just a
     # character, and no inline comments: the firmware would read them as part
     # of the value.
@@ -184,7 +196,7 @@ def check_folder(path: Path) -> Report:
             report.errors.append(f"{name}: {width}x{height} is smaller than 16x16")
     ini = path / "config.ini"
     if ini.exists():
-        report.errors += check_ini(ini.read_text(encoding="utf-8"))
+        report.errors += check_ini(ini.read_bytes())
     report.frames = len(frames)
     return report
 
