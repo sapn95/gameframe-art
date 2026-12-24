@@ -344,7 +344,9 @@ def format_card(disk: str, name: str, confirm: str | None) -> str:
 
     `disk` may be a disk identifier (disk4) or a mounted volume path. The erase
     only runs when `confirm` repeats the whole-disk identifier, and only for a
-    removable disk that is not the one macOS booted from.
+    removable or external disk that is not the one macOS booted from. An
+    external hard disk passes that test as a card does: what protects it is the
+    plan line with its size and media name, and the repeat in `confirm`.
     """
     if platform.system() != "Darwin":
         raise SyncError("format is macOS only; on Linux use mkfs.vfat -F 32 on the card's partition")

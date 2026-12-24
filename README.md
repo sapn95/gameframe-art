@@ -64,9 +64,11 @@ uv run gfart format /Volumes/Untitled                    # shows what it would e
 uv run gfart format /Volumes/Untitled --confirm disk4    # erases it, as GAMEFRAME
 ```
 
-It refuses any disk that is not removable, and it erases only when `--confirm`
-repeats the disk it named. On Linux, use `mkfs.vfat -F 32` on the card's
-partition.
+It refuses the disk macOS started from and any disk that macOS reports as
+neither removable nor external, and it erases only when `--confirm` repeats the
+disk it named. An external hard disk or SSD passes that test just as a card
+reader does, so read the size and the media name in the first line before you
+confirm. On Linux, use `mkfs.vfat -F 32` on the card's partition.
 
 **The first sync brings the stock card along.** Game Frame needs the
 `00system` folder (menus, digits, the boot logo) from LEDSEQ's own card.
