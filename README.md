@@ -206,7 +206,7 @@ sources disagree.
 | Not the name of a stock folder (`heart`, `rain`, ...) | It would overwrite the stock art. |
 | Frames are `0.bmp`, `1.bmp`, ... without gaps | Playback stops at the first missing number. |
 | BMPs are uncompressed, 24- or 32-bit, at least 16×16 | Anything else is refused. Larger images pan. |
-| `config.ini` lines have at most 48 characters | A longer line makes the firmware ignore the file. |
+| `config.ini` lines have at most 48 bytes | A longer line makes the firmware ignore the file. |
 | Only `config.ini` and `*.txt` besides the frames | This project's rule; the firmware ignores other files. |
 
 A `config.ini` is optional:
@@ -232,9 +232,9 @@ nextFolder = train
 ```
 
 Comments go on their own line. The firmware would read a comment after a
-value as part of the value. No line may be longer than 48 characters, comments
+value as part of the value. No line may be longer than 48 bytes, comments
 included: the firmware reads lines into a 50-byte buffer and ignores the whole
-file when one does not fit.
+file when one does not fit. An umlaut is two bytes.
 
 ### Drawing for LEDs
 
