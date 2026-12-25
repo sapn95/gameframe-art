@@ -231,6 +231,20 @@ def test_ini_lines_end_only_where_a_file_reader_ends_them(inside):
     assert "at most 48" in errors[0]
 
 
+@pytest.mark.parametrize("end", ["\n", "\r\n", "\r"])
+def test_check_folder_reads_config_ini_with_any_line_end(tmp_path, end):
+    folder = tmp_path / "handmade"
+    folder.mkdir()
+    (folder / "0.bmp").write_bytes(_bmp())
+    lines = ["# made by hand", "[animation]", "hold = fast", "speed = 9", ""]
+    (folder / "config.ini").write_bytes(end.join(lines).encode("utf-8"))
+    # The same two faults whichever way the lines end, and no stray "\r" in them.
+    assert layout.check_folder(folder).errors == [
+        "config.ini: hold must be a whole number, not 'fast'",
+        "config.ini: unknown key 'speed' in [animation]",
+    ]
+
+
 def test_check_folder_measures_config_ini_as_it_is_stored(tmp_path):
     folder = tmp_path / "umlaut"
     folder.mkdir()

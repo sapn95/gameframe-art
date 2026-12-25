@@ -146,6 +146,9 @@ def check_ini(text: str | bytes) -> list[str]:
         # Reported like any other broken rule, for this folder alone. Left to
         # the caller it ended the whole run on the first such file.
         return [*errors, "config.ini is not UTF-8 text"]
+    # The parser below ends a line at "\n" alone. Given a file whose lines end in
+    # a bare "\r", it would take everything for one line and find no fault in it.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     # No interpolation: the firmware reads values literally, so a "%" is just a
     # character, and no inline comments: the firmware would read them as part
     # of the value.
